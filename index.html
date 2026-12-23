@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>腳本統整台</title>
+<meta name="description" content="影片拍攝用的腳本和前期統整工具：寫企劃、寫分鏡、自動整理拍攝清單，一鍵輸出 PDF。">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1b1b1b);--ink:light-dark(#232323,#ececec);--sub:light-dark(#707070,#a6a6a6);--soft:light-dark(#f4f4f4,#282828);--mid:light-dark(#e6e6e6,#383838);--a:clamp(72px,11vw,150px);--g:clamp(20px,3vw,44px)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.7 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;letter-spacing:.04em;overflow-x:clip}
+h1,h2,p{margin:0;font-weight:500}p{font-weight:400}h1{font-size:clamp(28px,4vw,42px);line-height:1.3;letter-spacing:.08em}h2{font-size:18px;line-height:1.5;letter-spacing:.08em}
+button,input,select,textarea{font:inherit;letter-spacing:inherit;color:inherit}
+button{min-height:44px;padding:0 20px;border:0;border-radius:4px;background:var(--soft);cursor:pointer;white-space:nowrap}button:hover{background:var(--mid)}
+button.main{background:var(--ink);color:var(--bg)}button.main:hover{opacity:.85}button:disabled{opacity:.35;cursor:default}
+button.bare{background:none;color:var(--sub);padding:0 10px}button.bare:hover,a.bare:hover{color:var(--ink)}a.bare{color:var(--sub);text-decoration:none;padding:0 10px;min-height:44px;display:inline-flex;align-items:center}
+input,select,textarea{display:block;width:calc(100% + 24px);margin-inline:-12px;min-height:44px;padding:8px 12px;border:0;border-radius:4px;background:none;appearance:none}
+input:hover,select:hover,textarea:hover{background:var(--soft)}input:focus,select:focus,textarea:focus{background:var(--soft);outline:0}
+textarea{resize:none;line-height:1.7;field-sizing:content;overflow:hidden}
+input[type=checkbox]{appearance:auto;width:18px;height:18px;min-height:0;margin:0;accent-color:var(--ink);flex:none}
+::placeholder{color:var(--sub);opacity:.75}button:focus-visible,a:focus-visible,[type=checkbox]:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.wrap{max-width:1360px;margin:auto;padding-inline:clamp(20px,4.5vw,72px)}.row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.push{margin-left:auto}.sub{color:var(--sub);font-size:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.warn{background:var(--soft);padding-block:12px;font-size:14px}
+.home{padding-block:clamp(48px,9vw,120px) 120px}.home .row{margin-bottom:clamp(40px,6vw,80px);align-items:end}
+.list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.list a{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) 120px 150px;gap:4px var(--g);align-items:baseline;padding:16px 20px;margin-inline:-20px;border-radius:4px;color:inherit;text-decoration:none}
+.list a:hover{background:var(--soft)}.list b{font-weight:500;font-size:19px;overflow-wrap:anywhere}.list span{color:var(--sub);font-size:14px}
+.empty{display:grid;gap:28px;justify-items:start;max-width:560px}
+@media(max-width:760px){.list a{grid-template-columns:minmax(0,1fr) auto}.list b{grid-column:1/-1}.list a span:nth-child(2):empty{display:none}}
+</style>
+<div class="warn wrap" id="warn" hidden></div>
+<main class="wrap home" id="home">
+  <div class="row"><h1>先寫下來，<br>再拍出來。</h1><button class="main push" id="new">新增腳本</button></div>
+  <input id="find" type="search" placeholder="搜尋片名、客戶" aria-label="搜尋腳本" hidden style="margin-bottom:24px">
+  <p class="sub" id="load">載入中…</p>
+  <ul class="list" id="list"></ul>
+  <div class="empty" id="empty" hidden>
+    <p>一顆 cut 一段往下寫，場景、道具和 B-roll 會自己整理好。</p>
+    <div class="row" style="margin:0"><button class="main" id="new2">寫第一支</button><button id="demo">先看範例</button></div>
+  </div>
+  <div id="tools" hidden style="margin-top:clamp(48px,7vw,96px)"><div class="row" style="margin:0"><button class="bare" id="bkout" style="padding-left:0">匯出備份</button><button class="bare" id="bkin">匯入備份</button><a class="bare" id="manual" href="manual.html" target="_blank" rel="noopener">使用說明</a></div><p class="sub" id="local" hidden style="margin-top:8px">腳本存在這台裝置的瀏覽器裡。換裝置或清除瀏覽資料之前，記得先匯出備份。</p><input type="file" id="bkfile" accept=".json,application/json" hidden></div>
+</main>
+
+<style>
+.bar{position:sticky;top:0;z-index:5;background:var(--bg)}.bar .row{padding-block:14px;gap:8px 20px}
+.tabs{display:flex;gap:4px}.tabs button{background:none;padding:0 10px;color:var(--sub)}.tabs button:hover{color:var(--ink)}.tabs button[aria-selected=true]{color:var(--ink);font-weight:500}
+.pdf{display:flex;align-items:center}
+.head{padding-block:clamp(28px,5vw,64px) clamp(36px,5vw,64px)}
+#title{font-size:clamp(28px,4vw,42px);font-weight:500;line-height:1.3;letter-spacing:.08em;height:auto}
+.meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:20px var(--g)}.head .meta{margin:32px 0 20px}
+label.f{display:grid;align-content:start;font-size:13px;color:var(--sub)}label.f>*{color:var(--ink);font-size:16px}
+.time{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 20px;margin:44px 0 16px}.time b{font-size:32px;font-weight:300;line-height:1.3;letter-spacing:.04em}
+.film{display:flex;gap:3px}.film button{flex:var(--f) 1 0;min-width:2px;min-height:32px;padding:0;border-radius:0;background:var(--mid);font-size:13px;letter-spacing:0;overflow:hidden}.film button:hover{background:var(--ink);color:var(--bg)}
+@media(max-width:600px){.bar .row{padding-block:8px;gap:0 8px}.tabs button{padding:0 7px}.pdf{flex:1 0 100%}.pdf .main{flex:1}#stat{display:none}}
+</style>
+<section id="edit" hidden>
+  <div class="bar"><div class="wrap row">
+    <button class="bare" id="back" style="padding-left:0">返回</button>
+    <div class="tabs" role="tablist"><button role="tab" id="t-plan" aria-selected="false">企劃</button><button role="tab" id="t-write" aria-selected="true">撰寫</button><button role="tab" id="t-read" aria-selected="false">閱讀</button><button role="tab" id="t-sum" aria-selected="false">統整</button></div>
+    <span class="sub" id="stat" role="status"></span>
+    <button class="bare push" id="more">更多</button>
+    <div class="pdf"><button class="bare" id="pdfset">PDF 內容</button><button class="main" id="pdf">輸出 PDF</button></div>
+  </div></div>
+
+  <div class="wrap" id="hd"><input id="title" data-k="title" placeholder="片名" aria-label="片名"></div>
+<style>
+#hd{padding-top:clamp(28px,5vw,64px)}
+#p-plan{padding-block:clamp(36px,5vw,64px) 140px;display:grid;gap:clamp(52px,6vw,80px)}
+#p-plan section,.ps{display:grid;grid-template-columns:var(--a) minmax(0,1fr);gap:20px var(--g)}#p-plan h2{padding-top:8px}
+#p-plan .meta{max-width:900px}
+.pf{max-width:900px;display:grid;gap:6px}.pf label{display:grid;grid-template-columns:132px minmax(0,1fr);column-gap:28px;align-items:start}.pf label>span{font-size:14px;color:var(--sub);padding-top:9px}
+#pickbox summary{cursor:pointer;list-style:none;min-height:44px;display:inline-flex;align-items:center;gap:14px}#pickbox summary::-webkit-details-marker{display:none}#pickbox summary::after{content:"展開";color:var(--sub);font-size:14px}#pickbox[open] summary::after{content:"收起"}
+.pk{display:grid;grid-template-columns:132px minmax(0,1fr);column-gap:28px}.pk>span{font-size:14px;color:var(--sub);padding-top:9px}.pk>div{display:flex;flex-wrap:wrap;gap:0 26px}.pk label{display:flex;gap:10px;align-items:center;min-height:42px;cursor:pointer}
+.pf label[hidden]{display:none}.ed.cast{grid-template-columns:minmax(0,.7fr) minmax(0,.8fr) minmax(0,1.2fr) minmax(0,1.4fr) 44px}
+select.dd,#ratio{padding-right:26px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%23888' stroke-width='1.3'%3E%3Cpath d='m1 1 4 4 4-4'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center}
+select.dd:has(option[value=""]:checked){color:var(--sub)}select option,select optgroup{color:var(--ink);background:var(--bg)}
+@media(max-width:760px){#p-plan section,.ps{grid-template-columns:minmax(0,1fr)}.pf label,.pk{grid-template-columns:minmax(0,1fr)}.pk>div{gap:0 20px}.pf label>span{padding-top:8px}.ed.cast{grid-template-columns:1fr 1fr 44px;padding-bottom:20px}.ed.cast>:nth-child(3),.ed.cast>:nth-child(4){grid-column:1/-1}.ed.cast>:nth-child(5){grid-column:3;grid-row:1}}
+</style>
+  <div class="wrap" id="p-plan" hidden>
+    <section><h2>基本資訊</h2>
+      <div class="meta">
+        <label class="f">客戶<input id="client" data-k="client" placeholder="未填"></label>
+        <label class="f">影片類型<input id="kind" data-k="kind" list="types" placeholder="未填"></label>
+        <label class="f">平台<input id="platform" data-k="platform" list="plats" placeholder="未填"></label>
+        <label class="f">比例<select id="ratio" data-k="ratio"><option value="">未定</option><option>9:16 直式</option><option>16:9 橫式</option><option>4:5</option><option>1:1</option></select></label>
+        <label class="f" id="tgt">目標秒數<input id="target" data-k="target" inputmode="numeric" placeholder="例如 60"></label>
+        <label class="f">交片日<input id="due" data-k="due" type="date"></label>
+        <label class="f">版本<input id="ver" data-k="ver" placeholder="例如 v1"></label>
+      </div>
+    </section>
+    <section><h2>要填的項目</h2><div style="max-width:900px"><details id="pickbox"><summary><span id="pickn"></span></summary><div id="picks"></div><div class="row" style="margin-top:14px"><button type="button" id="pickall">全選</button><button type="button" class="bare" id="picknone">清空</button></div></details><p class="sub" id="nopick" hidden style="margin-top:14px">勾選的項目會出現在下面。</p></div></section>
+    <div id="plan" style="display:contents"></div>
+    <section id="castsec"><h2>演員</h2><div style="max-width:900px"><div id="s-cast" class="stackr"></div><div><button data-add="cast">新增演員</button></div></div></section>
+  </div>
+  <div class="wrap" id="p-write">
+    <div class="head" style="padding-top:0">
+      <div class="time" id="time"><b id="total"></b><span class="sub" id="totalnote"></span></div>
+      <div class="film" id="film"></div>
+    </div>
+<style>
+.tbl{display:grid;gap:1px;padding:1px;background:var(--mid)}
+.cols,.cut{display:grid;grid-template-columns:78px 112px 156px minmax(0,1.3fr) minmax(0,1.3fr) minmax(0,.75fr) minmax(0,.9fr) 52px;gap:1px}
+.cols span{background:var(--soft);font-size:13px;padding:9px 12px}.cut>*{background:var(--bg)}.cut.drop>*{background:var(--soft)}
+.no{font-size:26px;font-weight:300;line-height:1.05;letter-spacing:.02em;padding:9px 12px 0;cursor:grab;user-select:none}
+.sec{display:flex;align-items:center;font-size:13px;color:var(--sub)}.sec input{width:auto;min-width:36px;max-width:64px;min-height:36px;field-sizing:content;margin:0 -8px 0 0;padding-block:4px;font-size:13px;color:var(--ink)}
+.lb{display:none;font-size:13px;color:var(--sub);padding:8px 12px 0}
+.cut textarea,.cut .tags input{margin:0;width:100%;border-radius:0}.cut textarea{min-height:44px}.c-shot label,.c-line label,.c-shot textarea,.c-line textarea{display:block;height:100%}.c-line textarea{font-weight:500}.side textarea,.tags textarea,.tags input{font-size:14px}.tags textarea{min-height:38px}.tags input{min-height:38px}
+.pic button{display:block;width:100%;min-height:88px;height:100%;padding:0;background:none;color:var(--sub);font-size:14px;overflow:hidden;border-radius:0}.pic button:hover{background:var(--soft)}.pic.on{padding:10px}.pic.on .has{height:auto;min-height:0}.pic img{display:block;width:100%;max-height:190px;object-fit:contain}.pic .bare{height:auto;min-height:32px;font-size:13px}
+.cam select,.cam input{margin:0;width:100%;border-radius:0;font-size:14px}.cam select{background-position:right 9px center}
+.mn select{margin:0;width:100%;padding:8px 4px;text-align:center;text-align-last:center;color:var(--sub);font-size:14px;cursor:pointer}
+@media(hover:hover){.pic .bare{opacity:0}.cut:hover .pic .bare,.pic .bare:focus{opacity:1}}
+.addrow{padding-block:36px 140px}
+@media(max-width:1000px){.cols{display:none}.cut{grid-template-columns:76px minmax(0,1fr) minmax(0,1fr)}.lb{display:block}.c-shot textarea,.c-line textarea,.c-shot label,.c-line label{height:auto}.n{grid-row:1}.c-shot{grid-column:2;grid-row:1}.c-line{grid-column:3;grid-row:1}.cam{grid-column:2/-1;grid-row:2;display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--mid)!important}.cam label{background:var(--bg)}.tags{grid-column:2;grid-row:3}.side{grid-column:3;grid-row:3}.pic{grid-column:1;grid-row:2/4}.pic .lb{display:none}.pic.on{padding:6px}.mn{grid-column:1/-1;grid-row:4}.mn select{text-align:left;text-align-last:left;padding-left:12px}.tags .lb{padding-top:4px}.tags input{min-height:34px;padding-block:2px}.tags ::placeholder{opacity:0}.tbl{gap:10px;background:none;padding:0}.cut{padding:1px;background:var(--mid)}}
+@media(max-width:600px){.cut{grid-template-columns:58px minmax(0,1fr) minmax(0,1fr)}.cut textarea,.lb{padding-inline:9px}.no{padding-inline:9px;font-size:22px}.sec input{padding-inline:9px 8px}.tags input{padding-inline:9px}}
+.part{padding-bottom:clamp(48px,7vw,96px)}.ph{display:grid;grid-template-columns:var(--a) minmax(0,1fr);gap:16px var(--g);padding:20px 0 28px}.ph h2{padding-top:8px}.ht{font-size:clamp(20px,2.4vw,26px);line-height:1.5;letter-spacing:.06em;font-weight:500;overflow-wrap:anywhere}.ph .meta{margin-top:16px}.ph .meta .f:nth-child(4),.ph .meta .f:nth-child(6),.ph .meta .f:nth-child(7){grid-column:span 2}.ph .time{margin-top:28px}.ph .time b{font-size:26px}
+.pa{display:flex;flex-wrap:wrap;gap:8px 12px;padding:20px 0 0}
+#rcuts .ph:not(:first-child){margin-top:clamp(56px,8vw,110px)}#rcuts .fx{margin-top:24px;grid-template-columns:repeat(3,minmax(0,1fr))}#rcuts .ph h2{padding-top:5px}
+@media(max-width:600px){.ph{grid-template-columns:minmax(0,1fr)}.pa{padding-left:0}#rcuts .fx{grid-template-columns:1fr 1fr}}
+.addrow{padding-block:36px 140px;padding-left:calc(var(--a) + var(--g))}
+</style>
+    <div id="cuts"></div>
+    <div class="addrow"><div class="row"><button class="main" id="add">新增 cut</button><button id="paste">貼上現有腳本</button><button id="addpart">新增一支影片</button></div><p class="sub" style="margin-top:16px">按 Ctrl 或 ⌘ + Enter，直接加下一顆</p></div>
+  </div>
+
+<style>
+#p-read{padding-block:clamp(40px,7vw,100px) 140px}#p-read h1{margin-bottom:40px;overflow-wrap:anywhere}
+.fx{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:20px var(--g)}.fx div{font-size:16px}.fx small{display:block;font-size:13px;color:var(--sub)}
+#rplan{display:grid;gap:44px;margin-top:52px}#rplan h2{padding-top:0}#rplan dl{margin:0;display:grid;grid-template-columns:132px minmax(0,1fr);gap:12px 28px;max-width:900px}#rplan dt{color:var(--sub);font-size:14px;padding-top:2px}#rplan dd{margin:0;white-space:pre-line;overflow-wrap:anywhere}@media(max-width:600px){#rplan dl{grid-template-columns:minmax(0,1fr);gap:2px}#rplan dd{margin-bottom:14px}}
+#rcuts{margin-top:clamp(40px,6vw,80px)}
+.rt{width:100%;border-collapse:collapse}.rt th,.rt td{border:1px solid var(--mid);padding:11px 14px;text-align:left;vertical-align:top;white-space:pre-line;overflow-wrap:anywhere}.rt th{background:var(--soft);font-weight:400;font-size:13px;padding-block:8px;white-space:nowrap}.rt .no{white-space:nowrap;padding:0;font-size:24px;line-height:1.1;cursor:auto}.rt .tm{font-size:14px;color:var(--sub);white-space:nowrap}.rt .ln{font-weight:500}.rt .sm{font-size:14px;min-width:6.8em}.rt img{display:block;width:130px;max-height:200px;object-fit:contain}.rt small{display:block;font-size:13px;color:var(--sub);margin-top:6px}.rt .sd small{margin-top:10px}.rt .sd small:first-child{margin-top:0}.nar{display:none!important}
+@media(max-width:860px){.wid{display:none!important}.nar{display:block!important}.rt th,.rt td{padding:9px 10px}.rt td:first-child .nar{white-space:nowrap;font-size:12px;letter-spacing:0}.rt td:first-child,.rt th:first-child{padding-inline:8px;width:1%}.rt img{width:100%;max-width:120px;margin-bottom:8px}}
+</style>
+  <div class="wrap" id="p-read" hidden><h1 id="rt"></h1><div class="fx" id="rf"></div><div id="rplan"></div><div id="rcuts"></div></div>
+
+<style>
+#p-sum{padding-block:clamp(40px,6vw,80px) 140px;display:grid;gap:clamp(56px,7vw,88px)}
+#p-sum>section{display:grid;grid-template-columns:var(--a) minmax(0,1fr);gap:20px var(--g)}#p-sum h2{padding-top:8px}
+.narrow{max-width:720px}.stackr{display:grid;gap:6px}.stackr+.row,.stackr+div{margin-top:14px}
+.sc{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr);gap:6px var(--g);padding-block:8px;align-items:center}.sc b{font-weight:500;font-size:17px;overflow-wrap:anywhere}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chips button{min-width:44px;padding:0 10px}
+.ck{display:grid;grid-template-columns:18px minmax(0,1fr) minmax(0,130px);gap:16px;align-items:center;min-height:48px;overflow-wrap:anywhere}.ck.w{grid-template-columns:minmax(0,1fr) minmax(0,130px)}.ck.ok>span{color:var(--sub)}
+.ed{display:grid;gap:8px 28px;align-items:start}.ed [type=checkbox]{margin-top:13px}.ed.crew{grid-template-columns:1fr 1fr 1.2fr 130px 44px}.ed.flow{grid-template-columns:130px minmax(0,1fr) 44px}.ed.gear{grid-template-columns:18px minmax(0,1fr) 44px;column-gap:20px}.ed .bare{padding:0}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px 36px}
+@media(max-width:760px){#p-sum>section{grid-template-columns:minmax(0,1fr)}.ed.crew{grid-template-columns:1fr 1fr 44px;padding-bottom:20px}.ed.crew>:nth-child(3){grid-column:1;grid-row:2}.ed.crew>:nth-child(4){grid-column:2;grid-row:2}}
+@media(max-width:600px){.ed.flow{grid-template-columns:minmax(0,1fr) 44px;gap:0 20px;padding-bottom:12px}.ed.flow>:nth-child(2){grid-column:1/-1;grid-row:2}.sc{grid-template-columns:minmax(0,1fr) auto}.sc .chips{grid-column:1/-1;grid-row:2}.ck,.ck.w{grid-template-columns:18px minmax(0,1fr) auto}.ck.w{grid-template-columns:minmax(0,1fr) auto}}
+</style>
+  <div class="wrap" id="p-sum" hidden>
+    <section><h2>通告</h2><div class="narrow">
+      <div class="meta">
+        <label class="f">拍攝日<input id="date" data-k="date" type="date"></label>
+        <label class="f">集合<input id="call" data-k="call" type="time"></label>
+        <label class="f">預計收工<input id="wrapt" data-k="wrapt" type="time"></label>
+      </div><div class="meta" style="margin-top:20px">
+        <label class="f">地點<input id="place" data-k="place" placeholder="未填"></label>
+        <label class="f">地址<input id="addr" data-k="addr" placeholder="未填"></label>
+        <label class="f">停車、進場<input id="park" data-k="park" placeholder="未填"></label>
+      </div></div></section>
+    <section><h2>流程</h2><div class="narrow"><div id="s-flow" class="stackr"></div><div><button data-add="flow">新增時段</button></div></div></section>
+    <section><h2>場景</h2><div class="narrow" id="s-scene"></div></section>
+    <section><h2>B-roll</h2><div class="narrow" id="s-broll"></div></section>
+    <section><h2>道具服裝</h2><div class="narrow" id="s-prop"></div></section>
+    <section><h2>演出</h2><div class="narrow" id="s-who"></div></section>
+    <section><h2>器材</h2><div class="narrow"><div id="s-gear" class="stackr"></div><div class="row"><button data-add="gear">新增器材</button><button class="bare" id="gearset">帶入上一支的器材</button></div></div></section>
+    <section><h2>聯絡人</h2><div class="narrow" style="max-width:900px"><div id="s-crew" class="stackr"></div><div><button data-add="crew">新增人員</button></div></div></section>
+    <section><h2>待確認</h2><div class="narrow"><div id="s-asks" class="stackr"></div><div><button data-add="asks">新增項目</button></div></div></section>
+    <section><h2>備忘</h2><div class="narrow"><textarea id="memo" data-k="memo" rows="2" aria-label="備忘" placeholder="參考影片連結、雨天備案、客戶提醒"></textarea></div></section>
+  </div>
+</section>
+
+<style>
+dialog{border:0;border-radius:6px;background:var(--bg);color:var(--ink);padding:clamp(24px,5vw,44px);width:min(600px,calc(100vw - 32px));max-height:88vh;overflow:auto}dialog::backdrop{background:#23232366}
+dialog form{display:grid;gap:24px}.opts{display:grid;grid-template-columns:1fr 1fr;gap:0 36px}.opts label{display:flex;gap:14px;align-items:center;min-height:44px}dialog textarea{background:var(--soft);margin:0;width:100%}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:20;background:var(--ink);color:var(--bg);border-radius:4px;padding:4px 20px;display:flex;gap:16px;align-items:center;max-width:calc(100vw - 32px);min-height:48px;font-size:15px}#toast button{background:none;padding:0;font-weight:500;text-decoration:underline;text-underline-offset:4px}
+</style>
+<dialog id="d-pdf"><form method="dialog">
+  <h2>PDF 內容</h2>
+  <div class="row"><button type="button" data-pre="client">給客戶</button><button type="button" data-pre="crew">給劇組</button></div>
+  <div class="opts" id="opts"></div>
+  <div class="two"><label class="f">紙張<select id="o-dir"><option value="landscape">A4 橫式</option><option value="portrait">A4 直式</option></select></label><label class="f">頁尾署名<input id="o-foot" placeholder="不放"></label></div>
+  <p class="sub">會記住這次的選擇。</p>
+  <div class="row"><button class="bare" value="" style="padding-left:0">關閉</button><button class="main push" value="go">輸出 PDF</button></div>
+</form></dialog>
+<dialog id="d-paste"><form method="dialog">
+  <h2>貼上現有腳本</h2>
+  <p class="sub">整份企劃或分鏡表都可以貼。有「0–3 秒」「畫面：」「字幕：」的文字會自動分顆，流程和待確認也會各自歸位。</p>
+  <textarea id="pt" rows="7" aria-label="貼上腳本" style="overflow:auto;max-height:240px"></textarea>
+  <label class="sub" style="cursor:pointer;text-decoration:underline;text-underline-offset:4px;justify-self:start">或選一個文字檔<input type="file" id="pfile" accept=".txt,.md,text/plain" style="position:absolute;width:1px;min-height:0;height:1px;opacity:0"></label>
+  <p id="pinfo" role="status"></p>
+  <div class="row"><button class="bare" value="" style="padding-left:0">取消</button><button class="main push" value="go" id="pgo" disabled>加入腳本</button></div>
+</form></dialog>
+<dialog id="d-more"><form method="dialog" style="gap:10px">
+  <h2 style="margin-bottom:14px">更多</h2>
+  <button value="copy">複製分鏡表，貼到拍攝清單</button><button value="dup">複製成新腳本</button><button value="del">刪除這支腳本</button><button class="bare" value="">關閉</button>
+</form></dialog>
+<dialog id="d-del"><form method="dialog"><h2>刪除這支腳本？</h2><p id="delname"></p><p class="sub">刪除後無法復原。</p><div class="row"><button value="">保留</button><button class="main push" value="go">刪除</button></div></form></dialog>
+<div id="toast" role="status" hidden><span></span><button hidden>復原</button></div>
+<input type="file" id="file" accept="image/*" hidden>
+<datalist id="plats"><option>Instagram Reels<option>YouTube<option>YouTube Shorts<option>TikTok<option>Facebook<option>廣告投放</datalist><datalist id="scenes"></datalist><datalist id="casts"></datalist><datalist id="types"><option>形象影片<option>產品介紹<option>開箱<option>劇情<option>訪談<option>教學<option>Vlog<option>店家介紹<option>活動紀錄<option>廣告</datalist>
+<script src="pdf.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

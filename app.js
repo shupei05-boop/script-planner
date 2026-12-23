@@ -1,0 +1,556 @@
+{
+const $ = i => document.getElementById(i);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const clone = o => JSON.parse(JSON.stringify(o));
+const LS = { get: k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+const split = s => String(s || "").split(/[、,，;；\n]+(?![^（(]*[）)])/).map(x => x.replace(/^[-•·\s]+/, "").trim()).filter(Boolean);
+const lines = s => String(s || "").split(/[;；\n]+/).map(x => x.replace(/^[-•·\s]+/, "").trim()).filter(Boolean);
+
+/* ---------- 資料：雲端（db）或這台瀏覽器 ---------- */
+let all = [], p = null, tab = "write", db = null, assets = null, dl = null, ready = false;
+let dirty = {}, timer = 0, chain = Promise.resolve(), hotState = null;
+const newCut = o => ({ id: uid(), sec: "", shot: "", line: "", broll: "", snd: "", note: "", scene: "", who: "", prop: "", img: "", size: "", move: "", part: "", ...o });
+const newPart = o => ({ id: uid(), name: "", head: "", who: "", len: "", point: "", cover: "", copy: "", pin: "", ...o });
+const newProject = o => ({ title: "", cuts: [newCut()], crew: [], flow: [], gear: [], got: [], parts: [], asks: [], cast: [], createdAt: Date.now(), updatedAt: Date.now(), ...o });
+const fill = d => ({ ...d, title: d.title || "", cuts: Array.isArray(d.cuts) ? d.cuts : [], crew: d.crew || [], flow: d.flow || [], gear: d.gear || [], got: d.got || [], parts: d.parts || [], asks: d.asks || [], cast: d.cast || [], fields: Array.isArray(d.fields) ? d.fields : null });
+/* 沒有雲端時存在這台裝置的瀏覽器（IndexedDB，放得下圖片） */
+const box = () => new Promise((ok, no) => { const r = indexedDB.open("scriptdesk", 1); r.onupgradeneeded = () => r.result.createObjectStore("kv"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+const boxDo = async (mode, fn) => { const d = await box(); try { return await new Promise((ok, no) => { const t = d.transaction("kv", mode), q = fn(t.objectStore("kv")); t.oncomplete = () => ok(q.result); t.onerror = t.onabort = () => no(t.error); }); } finally { d.close(); } };
+const localLoad = async () => { try { const v = await boxDo("readonly", s => s.get("projects")); if (v) return v; } catch (e) { console.error(e); } return LS.get("scriptdesk") || []; };
+const localSave = () => write(() => boxDo("readwrite", s => s.put(clone(all), "projects")));
+
+async function create(o) {
+  const id = "p" + uid(), d = newProject(o); d.fields = fieldsOf(d, LS.get("scriptdesk-fields") || BASE);
+  all.unshift({ id, ...d });
+  open(id);
+  if (db) write(() => db.doc("projects/" + id).set(d)); else localSave();
+  return id;
+}
+function write(fn) {
+  $("stat").textContent = "儲存中…";
+  chain = chain.then(fn).then(() => { if (!Object.keys(dirty).length) $("stat").textContent = "已儲存"; },
+    e => { console.error(e); $("stat").textContent = "沒有存到"; toast(db ? "這次修改沒有存到雲端。請確認網路，或你是否有編輯權限。" : "這次修改沒有存到。可能是無痕視窗或空間滿了，請先匯出備份。"); });
+  return chain;
+}
+function touch(...keys) {
+  keys.forEach(k => dirty[k] = 1);
+  p.updatedAt = Date.now();
+  $("stat").textContent = "儲存中…";
+  clearTimeout(timer); timer = setTimeout(flush, 600);
+}
+function flush() {
+  clearTimeout(timer);
+  const ks = Object.keys(dirty);
+  if (!p || !ks.length) return chain;
+  dirty = {};
+  const id = p.id, patch = { updatedAt: p.updatedAt };
+  ks.forEach(k => patch[k] = clone(p[k] ?? ""));
+  if (db) return write(() => db.doc("projects/" + id).update(patch));
+  return localSave();
+}
+addEventListener("visibilitychange", () => document.hidden && flush());
+addEventListener("pagehide", flush);
+
+/* ---------- 時間 ---------- */
+const guess = c => { const t = String(c.line || "").replace(/^[^\s：:]{1,6}[：:]/gm, "").replace(/[（(][^）)]*[）)]/g, ""); const zh = (t.match(/[\u3400-\u9fff]/g) || []).length, en = (t.match(/[A-Za-z0-9.]+/g) || []).length; return zh || en ? Math.max(1, Math.round(zh / 4.5 + en / 2.5)) : 0; };
+const secOf = c => { const n = parseFloat(c.sec); return n > 0 ? n : guess(c); };
+const mmss = s => { s = Math.round(s); return s < 60 ? s + " 秒" : Math.floor(s / 60) + " 分 " + String(s % 60).padStart(2, "0") + " 秒"; };
+
+/* ---------- 企劃欄位：畫面、閱讀、PDF 共用 ---------- */
+const PLAN = [
+  ["plan", "內容", [["brief", "企劃目的", "為什麼拍這支片，希望觀眾看完做什麼"], ["outline", "大綱", "用幾句話說完整支片"], ["msg", "核心訊息", "觀眾只記得一句話，會是哪一句"], ["aud", "目標觀眾", "年齡、身分、在意什麼、在哪裡看到"], ["hook", "開頭三秒", "用什麼畫面或哪句話留住人"], ["body", "中段安排", "段落順序、轉折、重點放哪裡"], ["cta", "結尾", "最後的畫面，要觀眾留言、購買還是預約"]]],
+  ["style", "風格", [["tone", "調性", "例如 溫暖、幽默、安靜"], ["look", "視覺", "色調、光線、構圖"], ["voice", "旁白口吻", "誰在說話、第幾人稱、語速"], ["music", "音樂、音效", "曲風、節奏、要保留的現場聲"], ["caption", "字幕、字卡", "字體、位置、哪些字要放大"], ["ref", "參考影片", "貼連結，寫下要參考哪個部分"]]],
+  ["brand", "品牌要求", [["product", "產品、服務", "名稱、規格、這次主推哪一項"], ["must", "必講重點", "一定要說到的賣點，一行一個"], ["mshot", "必拍畫面", "Logo、包裝、門面、使用過程"], ["avoid", "不能說、不能拍", "禁用詞、競品、不能入鏡的地方"], ["promo", "優惠活動", "內容、期限、折扣碼"], ["legal", "警語、法規", "廣告字號、療效用語、合作揭露"], ["hash", "標記、Hashtag", "要標記的帳號和標籤"]]],
+  ["deliver", "交付", [["contact", "客戶窗口", "姓名、聯絡方式"], ["spec", "交付內容", "支數、秒數版本、解析度、有無字幕版"], ["rough", "初剪日", "", "date"], ["rev", "修改次數", "例如 兩次"], ["pub", "上片日", "", "date"], ["lic", "授權範圍", "平台、期間、能不能投廣告、能不能二次剪輯"]]]];
+const SIZE = { 景別: ["大遠景", "遠景", "全景", "中遠景", "中景", "中近景", "近景", "特寫", "大特寫", "微距"], 視角: ["主觀視角", "過肩", "雙人", "平視", "俯拍", "仰拍", "正上方俯拍", "低角度", "空景"] };
+const MOVE = { 運鏡: ["固定", "手持", "推近", "拉遠", "左右搖", "上下搖", "橫移", "跟拍", "環繞", "升降", "變焦", "甩鏡"], 拍法: ["穩定器", "滑軌", "空拍", "慢動作", "縮時", "一鏡到底"] };
+$("plan").innerHTML = PLAN.map(([, t, f]) => `<section data-g><h2>${t}</h2><div class="pf">${f.map(([k, n, ph, ty]) => `<label data-f="${k}"><span>${n}</span>${ty ? `<input id="${k}" data-k="${k}" type="${ty}">` : `<textarea id="${k}" data-k="${k}" rows="1" placeholder="${ph}"></textarea>`}</label>`).join("")}</div></section>`).join("");
+$("plan").firstElementChild.after($("castsec"));
+/* 要填哪些由每支腳本自己勾；沒勾的不出現在企劃、閱讀和 PDF，內容會留著 */
+const PICK = PLAN.map(([, t, f]) => [t, f.map(x => [x[0], x[1]])]); PICK.splice(1, 0, ["演員", [["cast", "演員表"]]]);
+const KEYS = PICK.flatMap(x => x[1].map(f => f[0])), BASE = ["brief", "outline", "aud", "cast", "tone", "ref", "must"];
+const filled = (x, k) => k === "cast" ? (x.cast || []).length > 0 : !!String(x[k] || "").trim();
+const fieldsOf = (x, base = BASE) => x.fields || KEYS.filter(k => base.includes(k) || filled(x, k));
+const planOf = x => { const on = fieldsOf(x); return PLAN.map(([k, t, f]) => [k, t, f.filter(a => on.includes(a[0]))]); };
+$("picks").innerHTML = PICK.map(([t, f]) => `<div class="pk"><span>${t}</span><div>${f.map(([k, n]) => `<label><input type="checkbox" id="pick-${k}" data-pick="${k}">${n}</label>`).join("")}</div></div>`).join("");
+$("pickbox").open = LS.get("scriptdesk-pick") !== false; $("pickbox").ontoggle = () => LS.set("scriptdesk-pick", $("pickbox").open);
+function drawPlan() {
+  const on = fieldsOf(p);
+  KEYS.forEach(k => $("pick-" + k).checked = on.includes(k));
+  document.querySelectorAll("#plan [data-f]").forEach(e => e.hidden = !on.includes(e.dataset.f));
+  document.querySelectorAll("#plan [data-g]").forEach(e => e.hidden = !e.querySelector("[data-f]:not([hidden])"));
+  $("castsec").hidden = !on.includes("cast"); $("nopick").hidden = !!on.length; $("pickn").textContent = `已選 ${on.length} 項`;
+  drawRows("cast"); drawTgt(); grow();
+}
+function setPick(a) { p.fields = KEYS.filter(k => a.includes(k)); LS.set("scriptdesk-fields", p.fields); touch("fields"); drawPlan(); }
+$("pickall").onclick = () => setPick(KEYS); $("picknone").onclick = () => setPick([]);
+const dday = v => /^\d{4}-\d\d-\d\d$/.test(v) ? v.replace(/-/g, "/") : v;
+
+/* ---------- 一份企劃可以有好幾支影片 ---------- */
+const CN = "一二三四五六七八九十", nth = i => "第" + (CN[i] || i + 1) + "支";
+const groups = x => { if (!x.parts.length) return [{ part: null, idx: x.cuts.map((_, i) => i) }]; const ids = x.parts.map(a => a.id); return x.parts.map((part, n) => ({ part, idx: x.cuts.map((c, i) => i).filter(i => x.cuts[i].part === part.id || (!n && !ids.includes(x.cuts[i].part))) })); };
+const labels = x => { const L = []; groups(x).forEach((g, n) => g.idx.forEach((i, k) => L[i] = x.parts.length > 1 ? `${n + 1}-${k + 1}` : String(k + 1))); return L; };
+const goalOf = t => Math.max(0, ...(String(t || "").match(/\d+(?:\.\d+)?/g) || []).map(Number));
+
+/* ---------- 首頁 ---------- */
+function drawHome() {
+  const q = $("find").value.trim().toLowerCase();
+  const rows = [...all].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).filter(x => !q || ((x.title || "") + (x.client || "")).toLowerCase().includes(q));
+  $("load").hidden = ready; $("empty").hidden = !ready || !!all.length; $("find").hidden = all.length < 5;
+  $("new").hidden = !all.length;
+  $("tools").hidden = !ready;
+  $("list").innerHTML = rows.map(x => { const t = x.cuts.reduce((s, c) => s + secOf(c), 0);
+    return `<li><a href="#" data-open="${esc(x.id)}"><b>${esc(x.title || "未命名腳本")}</b><span>${esc(x.client || "")}</span><span>${x.date ? esc(x.date.replace(/-/g, "/")) : "日期未定"}</span><span>${x.parts.length > 1 ? x.parts.length + " 支，" : ""}${x.cuts.length} 顆${t ? "，約 " + mmss(t) : ""}</span></a></li>`; }).join("");
+}
+$("list").onclick = e => { const a = e.target.closest("[data-open]"); if (a) { e.preventDefault(); open(a.dataset.open); } };
+$("find").oninput = drawHome;
+$("new").onclick = $("new2").onclick = () => create().then(() => $("title").focus());
+$("demo").onclick = () => create(clone(DEMO));
+function open(id, t) {
+  flush();
+  p = all.find(x => x.id === id) || null;
+  $("home").hidden = !!p; $("edit").hidden = !p;
+  if (p) { $("stat").textContent = ""; show(t || LS.get("scriptdesk-tab") || "plan"); } else drawHome();
+  scrollTo(0, 0);
+}
+$("back").onclick = () => open(null);
+
+/* ---------- 備份 ---------- */
+const stamp = () => { const d = new Date(); return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`; };
+async function saveFile(name, blob) {
+  if (dl) return dl.save({ filename: name, data: blob });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+const asData = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(b); });
+$("bkout").onclick = async () => {
+  if (!all.length) return toast("還沒有腳本可以備份");
+  try {
+    let miss = 0; const list = clone(all);
+    for (const x of list) for (const c of x.cuts) if (c.img && !c.img.startsWith("data:")) try { const r = await fetch(src(c.img)); if (!r.ok) throw 0; c.img = await asData(await r.blob()); } catch { c.img = ""; miss++; }
+    await saveFile(`腳本備份_${stamp()}.json`, new Blob([JSON.stringify({ app: "scriptdesk", v: 1, projects: list })], { type: "application/json" }));
+    toast(`備份了 ${list.length} 支腳本${miss ? `，有 ${miss} 張圖片讀不到` : ""}`);
+  } catch (e) { console.error(e); toast(e?.code === "declined" ? "已取消下載" : "備份沒有成功，再試一次"); }
+};
+$("bkin").onclick = () => { $("bkfile").value = ""; $("bkfile").click(); };
+$("bkfile").onchange = async () => {
+  const f = $("bkfile").files[0]; if (!f) return;
+  let d; try { d = JSON.parse(await f.text()); } catch {}
+  if (d?.app !== "scriptdesk" || !Array.isArray(d.projects)) return toast("這不是腳本備份檔");
+  let n = 0, same = 0;
+  try {
+    for (const raw of d.projects) {
+      const x = fill(raw), was = all.find(a => a.id === raw.id);
+      if (was && was.updatedAt === raw.updatedAt) { same++; continue; }
+      const id = was || !/^[\w-]{1,60}$/.test(raw.id || "") ? "p" + uid() : raw.id;
+      delete x.id; if (was) x.title = (x.title || "未命名腳本") + "（匯入）";
+      x.cuts = x.cuts.map(c => newCut(c));
+      if (db) { for (const c of x.cuts) if (/^data:image\//.test(c.img)) c.img = assets ? (await assets.upload(await new Promise(async r => (await shrink(unData(c.img), 1400)).toBlob(r, "image/jpeg", .85)))).id : ""; await db.doc("projects/" + id).set(x); }
+      if (!all.some(a => a.id === id)) all.push({ id, ...x }); n++;
+    }
+    if (!db && n) await localSave();
+    drawHome(); toast(n ? `匯入 ${n} 支腳本${same ? `，${same} 支已經有了` : ""}` : "這些腳本都已經有了");
+  } catch (e) { console.error(e); drawHome(); toast(`匯入到一半停住了，已完成 ${n} 支`); }
+};
+const unData = u => { const [h, b] = u.split(","), s = atob(b), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return new Blob([a], { type: h.slice(5).split(";")[0] }); };
+
+/* ---------- 編輯 ---------- */
+function show(t) {
+  if (!["plan", "write", "read", "sum"].includes(t)) t = "plan";
+  tab = t; LS.set("scriptdesk-tab", t); $("hd").hidden = t !== "plan" && t !== "write";
+  for (const k of ["plan", "write", "read", "sum"]) { $("p-" + k).hidden = k !== t; $("t-" + k).setAttribute("aria-selected", k === t); }
+  draw();
+}
+$("t-plan").onclick = () => { show("plan"); scrollTo(0, 0); }; $("t-write").onclick = () => show("write"); $("t-sum").onclick = () => show("sum"); $("t-read").onclick = () => { flush(); show("read"); scrollTo(0, 0); };
+function draw() {
+  document.querySelectorAll("[data-k]").forEach(e => { if (e !== document.activeElement) e.value = p[e.dataset.k] || ""; });
+  if (tab === "write") { drawCuts(); drawTime(); } else if (tab === "plan") drawPlan(); else if (tab === "read") drawRead(); else drawSum();
+  grow();
+}
+const grow = () => { if (!CSS.supports("field-sizing", "content")) document.querySelectorAll("#edit textarea").forEach(fit); };
+const fit = t => { t.style.height = "auto"; t.style.height = t.scrollHeight + 2 + "px"; };
+const src = id => /^(data|blob):/.test(id) ? id : "/_blob/" + encodeURIComponent(id);
+const num = i => String(i + 1).padStart(2, "0");
+function ddHTML(c, k, n, L) {
+  const v = c[k] || "", all = Object.values(L).flat();
+  return `<select class="dd" title="${esc(v)}" id="${k}-${c.id}" data-c="${k}" aria-label="${n}"><option value="">${n}</option>${v && !all.includes(v) ? `<option selected value="${esc(v)}">${esc(v)}</option>` : ""}${Object.entries(L).map(([g, a]) => `<optgroup label="${g}">${a.map(x => `<option${x === v ? " selected" : ""}>${x}</option>`).join("")}</optgroup>`).join("")}<option value="__c">自己填…</option></select>`;
+}
+function cutHTML(c, i, k) {
+  const ta = (k, n, ph) => `<label><span class="lb">${n}</span><textarea id="${k}-${c.id}" data-c="${k}" rows="1" aria-label="${n}" placeholder="${ph}">${esc(c[k])}</textarea></label>`;
+  const inp = (k, n, x = "") => `<label><span class="lb">${n}</span><input id="${k}-${c.id}" data-c="${k}" value="${esc(c[k])}" aria-label="${n}" placeholder="${n}" ${x}></label>`;
+  const dd = (k, n, L) => `<label><span class="lb">${n}</span>${ddHTML(c, k, n, L)}</label>`;
+  return `<article class="cut" data-id="${esc(c.id)}">
+<div class="n"><div class="no" draggable="true" title="拖曳換順序">${num(k)}</div><label class="sec"><input id="sec-${c.id}" data-c="sec" value="${esc(c.sec)}" placeholder="${guess(c) || "0"}" inputmode="decimal" aria-label="秒數">秒</label></div>
+<div class="pic${c.img ? " on" : ""}"><span class="lb">參考圖</span>${c.img ? `<button class="has" data-a="pic" aria-label="更換參考圖"><img src="${esc(src(c.img))}" alt="第 ${i + 1} 顆的參考圖"></button><button class="bare" data-a="unpic" style="padding:0">移除圖片</button>` : `<button data-a="pic" title="也可以直接貼上截圖">放圖片</button>`}</div>
+<div class="cam">${dd("size", "景別", SIZE)}${dd("move", "運鏡", MOVE)}</div>
+<div class="c-shot">${ta("shot", "畫面", "拍什麼、怎麼拍")}</div><div class="c-line">${ta("line", "台詞、字幕", "誰：說什麼")}</div>
+<div class="tags">${inp("scene", "場景", 'list="scenes"')}${ta("who", "人物", "人物")}${ta("prop", "道具、服裝", "道具、服裝")}</div>
+<div class="side">${ta("snd", "收音", "收音")}${ta("broll", "B-roll", "B-roll，一行一個")}${ta("note", "備註", "備註、字卡")}</div>
+<div class="mn"><select data-menu aria-label="第 ${k + 1} 顆的動作"><option value="">更多</option><option value="up"${i ? "" : " disabled"}>上移</option><option value="down"${i < p.cuts.length - 1 ? "" : " disabled"}>下移</option><option value="ins">在下面插入</option><option value="copy">複製</option><option value="del">刪除</option></select></div>
+</article>`;
+}
+/* 閱讀：只留內容，和 PDF 同一套網格 */
+function drawRead() {
+  const total = p.cuts.reduce((s, c) => s + secOf(c), 0), fx = a => a.filter(x => x[1]).map(([k, v]) => `<div><small>${k}</small>${esc(v)}</div>`).join("");
+  $("rt").textContent = p.title || "未命名腳本";
+  const cast = p.cast.filter(x => fieldsOf(p).includes("cast") && (x.role || x.name)).map(x => [x.role || "演員", [x.name, x.look, x.desc].filter(Boolean).join("，")]), blocks = planOf(p).map(([, t, f]) => [t, f.map(([k, n]) => [n, dday(String(p[k] || "").trim())]).filter(x => x[1])]);
+  blocks.splice(1, 0, ["演員", cast]);
+  $("rplan").innerHTML = blocks.filter(x => x[1].length).map(([t, a]) => `<section class="ps"><h2>${t}</h2><dl>${a.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></section>`).join("");
+  $("rf").innerHTML = fx([["客戶", p.client], ["影片類型", p.kind], ["平台", p.platform], ["比例", p.ratio], ["片長", total && !p.parts.length ? "約 " + mmss(total) : ""], ["版本", p.ver]]);
+  const v = x => esc((x || "").trim());
+  $("rcuts").innerHTML = groups(p).map((g, n) => { let t = 0; const any = k => g.idx.some(i => (p.cuts[i][k] || "").trim()), W = { pic: any("img"), size: any("size"), move: any("move"), scene: any("scene"), side: any("snd") || any("broll") || any("note") }, a = g.part, th = (x, c = "") => `<th class="${c}" scope="col">${x}</th>`;
+    return (a ? `<div class="ph"><h2>${nth(n)}</h2><div><p class="ht">${esc(a.head || a.name)}</p><div class="fx">${fx([["主角", a.who], ["長度", a.len], ["賣點", a.point], ["封面大字", a.cover], ["文案第一行", a.copy], ["置頂留言", a.pin]])}</div></div></div>` : "") +
+    `<table class="rt"><thead><tr>${th("Cut") + th("時間", "wid") + (W.pic ? th("參考圖", "wid") : "") + (W.scene ? th("場景", "wid") : "") + (W.size ? th("景別", "wid") : "") + (W.move ? th("運鏡", "wid") : "") + th("畫面") + th("台詞、字幕") + (W.side ? th([any("snd") && "收音", any("broll") && "B-roll", any("note") && "備註"].filter(Boolean).join("、"), "wid") : "")}</tr></thead><tbody>${g.idx.map((i, k) => {
+      const c = p.cuts[i], s0 = t; t += secOf(c); const tm = t > s0 ? `${+s0.toFixed(1)}–${+t.toFixed(1)} 秒` : "", im = c.img ? `<img src="${esc(src(c.img))}" alt="第 ${k + 1} 顆的參考圖">` : "", tag = [c.who, c.prop].map(x => (x || "").trim()).filter(Boolean).join("　"), sm = (l, x) => (x || "").trim() ? `<small class="nar">${l}：${v(x)}</small>` : "";
+      return `<tr><td><div class="no">${num(k)}</div><small class="nar">${tm}</small></td><td class="tm wid">${tm}</td>${W.pic ? `<td class="wid">${im}</td>` : ""}${W.scene ? `<td class="sm wid">${v(c.scene)}</td>` : ""}${W.size ? `<td class="sm wid">${v(c.size)}</td>` : ""}${W.move ? `<td class="sm wid">${v(c.move)}</td>` : ""}<td>${im ? im.replace("<img", '<img class="nar"') : ""}${v(c.shot)}${tag ? `<small>${esc(tag)}</small>` : ""}${sm("鏡頭", [c.size, c.move].filter(Boolean).join("、"))}${sm("場景", c.scene)}</td><td class="ln">${v(c.line)}${sm("收音", c.snd)}${sm("B-roll", c.broll)}${sm("備註", c.note)}</td>${W.side ? `<td class="sm wid sd">${[["收音", c.snd], ["B-roll", c.broll], ["備註", c.note]].filter(x => (x[1] || "").trim()).map(([l, x]) => `<small>${l}</small>${v(x)}`).join("")}</td>` : ""}</tr>`; }).join("")}</tbody></table>`; }).join("");
+}
+const COLS = ["Cut", "參考圖", "景別、運鏡", "畫面", "台詞、字幕", "場景、人物、道具", "收音、B-roll、備註", ""].map(x => `<span>${x}</span>`).join("");
+const PF = [["name", "名稱"], ["who", "主角"], ["len", "長度"], ["point", "賣點"], ["cover", "封面大字"], ["copy", "文案第一行"], ["pin", "置頂留言"]];
+function drawCuts() {
+  $("time").hidden = $("film").hidden = !!p.parts.length; $("add").hidden = !!p.parts.length;
+  const tb = h => `<div class="tbl"><div class="cols" aria-hidden="true">${COLS}</div>${h}</div>`;
+  $("cuts").innerHTML = groups(p).map((g, n) => { const h = g.idx.map((i, k) => cutHTML(p.cuts[i], i, k)).join(""), a = g.part; return !a ? tb(h) : `<section class="part" data-part="${esc(a.id)}">
+<div class="ph"><h2>${nth(n)}</h2><div><textarea id="head-${esc(a.id)}" class="ht" rows="1" data-pf="head" placeholder="影片標題" aria-label="影片標題">${esc(a.head)}</textarea>
+<div class="meta">${PF.map(([k, l]) => `<label class="f">${l}<textarea id="${k}-${esc(a.id)}" rows="1" data-pf="${k}" placeholder="未填">${esc(a[k])}</textarea></label>`).join("")}</div>
+<div class="time"><b data-tot></b><span class="sub" data-note></span></div><div class="film" data-film></div></div></div>${tb(h)}
+<div class="pa"><button data-p="add">在${nth(n)}新增 cut</button><button class="bare" data-p="del">刪除這支影片</button></div></section>`; }).join("");
+  $("scenes").innerHTML = [...new Set(p.cuts.map(c => c.scene).filter(Boolean))].map(s => `<option value="${esc(s)}">`).join("");
+  $("casts").innerHTML = [...new Set([...p.cast.map(x => x.role || x.name), ...p.parts.flatMap(a => split(a.who))].filter(Boolean))].map(s => `<option value="${esc(s)}">`).join("");
+}
+const drawTgt = () => $("tgt").hidden = !!p.parts.length;
+function drawTime() {
+  groups(p).forEach(g => {
+    const el = g.part ? document.querySelector(`[data-part="${g.part.id}"]`) : null, at = (s, id) => el ? el.querySelector(s) : $(id), cs = g.idx.map(i => p.cuts[i]);
+    const t = cs.reduce((s, c) => s + secOf(c), 0), goal = goalOf(g.part ? g.part.len : p.target), est = cs.some(c => !(parseFloat(c.sec) > 0) && guess(c)), n = [];
+    at("[data-tot]", "total").textContent = t ? (est ? "約 " : "") + mmss(t) : "0 秒";
+    if (goal && t) n.push(t > goal ? `比目標多 ${Math.round(t - goal)} 秒` : t < goal ? `離目標還有 ${Math.round(goal - t)} 秒` : "剛好在目標長度");
+    if (est) n.push("未填的秒數由台詞字數估算");
+    at("[data-note]", "totalnote").textContent = n.join("。");
+    at("[data-film]", "film").innerHTML = cs.map((c, k) => `<button data-go="${esc(c.id)}" style="--f:${secOf(c) || .5}" aria-label="到第 ${k + 1} 顆">${k + 1}</button>`).join("");
+  });
+}
+$("edit").addEventListener("input", e => {
+  const t = e.target; if (!p) return;
+  if (t.dataset.pick) { const k = t.dataset.pick, on = fieldsOf(p); setPick(t.checked ? [...on, k] : on.filter(x => x !== k)); if (!t.checked && filled(p, k)) toast("先收起來了，寫過的內容還在，勾回來就會出現"); return; }
+  if (t.tagName === "TEXTAREA" && !CSS.supports("field-sizing", "content")) fit(t);
+  if (t.dataset.k) { p[t.dataset.k] = t.value; touch(t.dataset.k); if (t.dataset.k === "target") drawTime(); return; }
+  if (t.dataset.c) {
+    const c = p.cuts.find(x => x.id === t.closest(".cut").dataset.id); if (!c) return;
+    if (t.value === "__c" && t.tagName === "SELECT") {
+      const k = t.dataset.c, f = document.createElement("input"); f.id = t.id; f.dataset.c = k; f.value = Object.values(k === "size" ? SIZE : MOVE).flat().includes(c[k]) ? "" : c[k] || ""; f.placeholder = k === "size" ? "填景別" : "填運鏡"; f.setAttribute("aria-label", t.getAttribute("aria-label"));
+      t.replaceWith(f); f.focus();
+      f.onkeydown = e => { if (e.key === "Enter" && !e.isComposing && !e.ctrlKey && !e.metaKey) f.blur(); };
+      f.onblur = () => { if (f.isConnected) f.outerHTML = ddHTML(c, k, k === "size" ? "景別" : "運鏡", k === "size" ? SIZE : MOVE); };
+      return;
+    }
+    c[t.dataset.c] = t.value; touch("cuts");
+    if (t.dataset.c === "line") { const s = $("sec-" + c.id); if (s) s.placeholder = guess(c) || "0"; }
+    if (/sec|line/.test(t.dataset.c)) drawTime();
+    return;
+  }
+  if (t.dataset.pf) { const a = p.parts.find(x => x.id === t.closest(".part").dataset.part); a[t.dataset.pf] = t.value; touch("parts"); if (t.dataset.pf === "len") drawTime(); return; }
+  if (t.dataset.l) { const r = p[t.dataset.l].find(x => x.id === t.closest(".ed").dataset.id); if (r) { r[t.dataset.f] = t.type === "checkbox" ? t.checked : t.value; touch(t.dataset.l); } return; }
+  if (t.dataset.got !== undefined) { const k = t.dataset.got; p.got = t.checked ? [...p.got, k] : p.got.filter(x => x !== k); t.closest(".ck").classList.toggle("ok", t.checked); touch("got"); }
+});
+const focusCut = (id, k = "shot") => { const e = $(k + "-" + id); if (e) { e.focus({ preventScroll: true }); e.closest(".cut").scrollIntoView({ block: "center" }); } };
+function addCut(at, part) { const prev = p.cuts[at - 1], same = prev && (!part || prev.part === part), c = newCut({ ...(same ? { scene: prev.scene, who: prev.who } : {}), part: part || prev?.part || "" }); p.cuts.splice(at, 0, c); touch("cuts"); draw(); focusCut(c.id); }
+$("add").onclick = () => addCut(p.cuts.length);
+$("p-write").addEventListener("click", e => { const b = e.target.closest("[data-go]"); if (b) focusCut(b.dataset.go); });
+let picFor = null;
+$("addpart").onclick = () => {
+  if (!p.parts.length) { const a = newPart({ len: p.target ? p.target + " 秒" : "" }); p.parts.push(a); p.cuts.forEach(c => c.part = a.id); }
+  const a = newPart(); p.parts.push(a); p.cuts.push(newCut({ part: a.id })); touch("parts", "cuts"); draw(); $("head-" + a.id).focus();
+};
+$("cuts").onclick = e => {
+  const q = e.target.closest("[data-p]");
+  if (q) {
+    const id = q.closest(".part").dataset.part, g = groups(p).find(x => x.part.id === id);
+    if (q.dataset.p === "add") return addCut(g.idx.length ? g.idx.at(-1) + 1 : p.cuts.length, id);
+    const old = clone({ parts: p.parts, cuts: p.cuts }), pid = p.id;
+    p.cuts = p.cuts.filter((_, i) => !g.idx.includes(i)); p.parts = p.parts.filter(x => x.id !== id); touch("parts", "cuts"); draw();
+    return toast("刪掉這支影片了", () => { if (p?.id === pid) { Object.assign(p, old); touch("parts", "cuts"); draw(); } });
+  }
+  const b = e.target.closest("[data-a]"); if (b) act(b.dataset.a, b.closest(".cut").dataset.id);
+};
+$("cuts").addEventListener("change", e => { const m = e.target.closest("[data-menu]"); if (m && m.value) { const v = m.value; m.value = ""; act(v, m.closest(".cut").dataset.id); } });
+function act(a, id) {
+  const i = p.cuts.findIndex(c => c.id === id), c = p.cuts[i];
+  if (a === "pic") { picFor = id; $("file").value = ""; $("file").click(); return; }
+  if (a === "ins") return addCut(i + 1);
+  if (a === "del" || a === "unpic") {
+    const pid = p.id, old = clone(p.cuts);
+    if (a === "del") p.cuts.splice(i, 1); else c.img = "";
+    touch("cuts"); draw();
+    return toast(a === "del" ? `刪掉第 ${i + 1} 顆了` : "圖片移除了", () => { if (p?.id === pid) { p.cuts = old; touch("cuts"); draw(); } });
+  }
+  if (a === "copy") p.cuts.splice(i + 1, 0, { ...clone(c), id: uid() });
+  if ((a === "up" || a === "down") && p.cuts[i + (a === "up" ? -1 : 1)]?.part !== c.part) c.part = p.cuts[i + (a === "up" ? -1 : 1)].part;
+  else if (a === "up" || a === "down") { p.cuts.splice(i, 1); p.cuts.splice(i + (a === "up" ? -1 : 1), 0, c); }
+  touch("cuts"); draw();
+  if (a !== "copy") document.querySelector(`[data-id="${id}"]`)?.scrollIntoView({ block: "center" });
+}
+$("cuts").addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); addCut(p.cuts.findIndex(c => c.id === e.target.closest(".cut").dataset.id) + 1); } });
+let drag = null; const undrop = () => document.querySelectorAll(".drop").forEach(x => x.classList.remove("drop"));
+$("cuts").addEventListener("dragstart", e => { if (!e.target.classList?.contains("no")) return; drag = e.target.closest(".cut").dataset.id; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", ""); });
+$("cuts").addEventListener("dragover", e => { if (!drag && !e.dataTransfer.types.includes("Files")) return; e.preventDefault(); undrop(); if (drag) e.target.closest(".cut")?.classList.add("drop"); });
+$("cuts").addEventListener("dragend", () => { drag = null; undrop(); });
+$("cuts").addEventListener("drop", e => {
+  const t = e.target.closest(".cut"); undrop(); if (!t) return;
+  const f = [...e.dataTransfer.files].find(x => x.type.startsWith("image/"));
+  if (f) { e.preventDefault(); return setPic(t.dataset.id, f); }
+  if (!drag) return; e.preventDefault();
+  if (drag !== t.dataset.id) { const c = p.cuts.splice(p.cuts.findIndex(x => x.id === drag), 1)[0]; c.part = p.cuts.find(x => x.id === t.dataset.id).part; p.cuts.splice(p.cuts.findIndex(x => x.id === t.dataset.id), 0, c); touch("cuts"); draw(); }
+  drag = null;
+});
+
+/* ---------- 圖片 ---------- */
+$("file").onchange = () => { const f = $("file").files[0]; if (f && picFor) setPic(picFor, f); };
+$("cuts").addEventListener("paste", e => { const f = [...e.clipboardData.files].find(x => x.type.startsWith("image/")); if (f && !e.clipboardData.getData("text/plain")) { e.preventDefault(); setPic(e.target.closest(".cut").dataset.id, f); } });
+async function shrink(blob, max) {
+  const u = URL.createObjectURL(blob);
+  try {
+    const im = new Image(); im.src = u; await im.decode();
+    const k = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement("canvas");
+    c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+    const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
+    return c;
+  } finally { URL.revokeObjectURL(u); }
+}
+async function setPic(id, f) {
+  const pr = p; toast("圖片上傳中…");
+  try {
+    const c = await shrink(f, 1400);
+    let ref;
+    if (assets) ref = (await assets.upload(await new Promise(r => c.toBlob(r, "image/jpeg", .85)))).id;
+    else if (!db) ref = c.toDataURL("image/jpeg", .7);
+    else throw 0;
+    const cut = pr.cuts.find(x => x.id === id);
+    if (cut && p === pr) { cut.img = ref; touch("cuts"); draw(); }
+    toast("圖片放好了");
+  } catch (e) { console.error(e); toast(db && !assets ? "只有能編輯這個頁面的人可以上傳圖片" : "這張圖片沒有放成功，換 JPG 或 PNG 再試一次"); }
+}
+async function picData(id) {
+  try { const b = id.startsWith("data:") ? unData(id) : await (await fetch(src(id))).blob(); const c = await shrink(b, 700); return { data: c.toDataURL("image/jpeg", .85), w: c.width, h: c.height }; }
+  catch (e) { console.error(e); return null; }
+}
+
+/* ---------- 統整 ---------- */
+function gather(x) {
+  const add = (m, k, i) => { if (!m.has(k)) m.set(k, []); if (!m.get(k).includes(i)) m.get(k).push(i); };
+  const scene = new Map(), prop = new Map(), who = new Map(), broll = [];
+  x.cuts.forEach((c, i) => {
+    add(scene, (c.scene || "").trim() || "未填場景", i);
+    split(c.prop).forEach(k => add(prop, k, i)); split(c.who).forEach(k => add(who, k, i));
+    lines(c.broll).forEach(t => broll.push({ t, i, key: "b:" + c.id + ":" + t }));
+  });
+  if (scene.has("未填場景")) { const v = scene.get("未填場景"); scene.delete("未填場景"); scene.set("未填場景", v); }
+  /* 整支都出現的主角，掛在影片上 */
+  x.parts.forEach((a, n) => split(a.who).filter(k => !groups(x)[n].idx.some(i => split(x.cuts[i].who).includes(k.replace(/[（(].*$/, "")))).map(k => k.replace(/[（(][^）)]*[，,][^）)]*[）)]/, "")).forEach(k => { if (!who.has(k)) who.set(k, []); groups(x)[n].idx.forEach(i => add(who, k, i)); }));
+  const L = labels(x), whole = (k, a) => { const gs = groups(x); return x.parts.length > 1 ? gs.map((g, n) => g.idx.length && g.idx.every(i => a.includes(i)) ? nth(n) : g.idx.filter(i => a.includes(i)).map(i => L[i]).join("、")).filter(Boolean).join("、") : a.map(i => L[i]).join("、"); };
+  return { L, whole, scene: [...scene], prop: [...prop], who: [...who], broll };
+}
+function drawSum() {
+  const g = gather(p), cuts = a => a.map(i => g.L[i]).join("、"), none = t => `<p class="sub">${t}</p>`;
+  const ck = (key, t, r) => `<label class="ck${p.got.includes(key) ? " ok" : ""}"><input type="checkbox" data-got="${esc(key)}"${p.got.includes(key) ? " checked" : ""}><span>${esc(t)}</span><span class="sub">${r}</span></label>`;
+  $("s-scene").innerHTML = g.scene.map(([s, a]) => { const w = [...new Set(a.flatMap(i => split(p.cuts[i].who)))];
+    return `<div class="sc"><b>${esc(s)}</b><div class="chips">${a.map(i => `<button data-go="${esc(p.cuts[i].id)}" aria-label="到 ${g.L[i]}">${g.L[i]}</button>`).join("")}</div><span class="sub">${a.length} 顆${w.length ? "，" + esc(w.join("、")) : ""}</span></div>`; }).join("") || none("腳本還沒有 cut。");
+  $("s-broll").innerHTML = g.broll.map(b => ck(b.key, b.t, "cut " + g.L[b.i])).join("") || none("在腳本的 B-roll 欄位寫，一行一個，會列在這裡。");
+  $("s-prop").innerHTML = g.prop.map(([k, a]) => ck("p:" + k, k, "cut " + cuts(a))).join("") || none("在腳本的「道具、服裝」欄位填，重複的會合併。");
+  $("s-who").innerHTML = g.who.map(([k, a]) => `<div class="ck w"><span>${esc(k)}</span><span class="sub">${p.parts.length > 1 ? "" : "cut "}${esc(g.whole(k, a))}</span></div>`).join("") || none("在腳本的「人物」欄位填，會列出每個人要拍哪幾顆。");
+  for (const k of ["crew", "flow", "gear", "asks"]) drawRows(k);
+}
+const COL = { cast: [["role", "角色"], ["name", "姓名"], ["look", "造型、服裝", "area"], ["desc", "個性、表演提醒", "area"]], crew: [["role", "職務"], ["name", "姓名"], ["phone", "電話", "tel"], ["time", "到場時間", "time"]], flow: [["time", "時間"], ["what", "做什麼", "area"]], gear: [["t", "器材名稱"]], asks: [["t", "要跟誰確認什麼", "area"]] };
+function drawRows(k) {
+  $("s-" + k).innerHTML = p[k].map(r => `<div class="ed ${k === "asks" ? "gear" : k}" data-id="${esc(r.id)}">${k === "gear" || k === "asks" ? `<input type="checkbox" aria-label="${k === "gear" ? "已準備" : "已確認"}" data-l="${k}" data-f="ok"${r.ok ? " checked" : ""}>` : ""}${COL[k].map(([f, n, ty]) => ty === "area" ? `<textarea id="${k}-${f}-${esc(r.id)}" rows="1" data-l="${k}" data-f="${f}" placeholder="${n}" aria-label="${n}">${esc(r[f])}</textarea>` : `<input id="${k}-${f}-${esc(r.id)}" data-l="${k}" data-f="${f}" type="${ty || "text"}" placeholder="${n}" aria-label="${n}" value="${esc(r[f])}">`).join("")}<button class="bare" data-rm="${k}" aria-label="刪除這列">刪除</button></div>`).join("");
+}
+function addRow(k) { const r = { id: uid() }; p[k].push(r); touch(k); drawRows(k); $(`${k}-${COL[k][0][0]}-${r.id}`).focus(); }
+$("p-plan").onclick = $("p-sum").onclick = e => {
+  const g = e.target.closest("[data-go]"), a = e.target.closest("[data-add]"), r = e.target.closest("[data-rm]");
+  if (g) { show("write"); focusCut(g.dataset.go); }
+  if (a) addRow(a.dataset.add);
+  if (r) { const k = r.dataset.rm, old = clone(p[k]), pid = p.id; p[k] = p[k].filter(x => x.id !== r.closest(".ed").dataset.id); touch(k); drawRows(k); toast("刪掉這列了", () => { if (p?.id === pid) { p[k] = old; touch(k); drawRows(k); } }); }
+};
+for (const q of ["p-sum", "p-plan"]) $(q).addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.target.dataset.l && e.target.type !== "checkbox") { e.preventDefault(); addRow(e.target.dataset.l); } });
+$("gearset").onclick = () => {
+  const o = [...all].filter(x => x.id !== p.id && x.gear.length).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
+  if (!o) return toast("其他腳本還沒有器材清單");
+  const have = new Set(p.gear.map(x => x.t)); p.gear.push(...o.gear.filter(x => x.t && !have.has(x.t)).map(x => ({ id: uid(), t: x.t })));
+  touch("gear"); drawRows("gear"); toast(`帶入「${o.title || "未命名腳本"}」的器材`);
+};
+
+/* ---------- 貼上現有腳本 ---------- */
+const role = h => { h = h.toLowerCase().replace(/\s/g, ""); if (!h || h.length > 14) return "";
+  for (const [k, r] of [["broll", /b-?roll|空景|補拍/], ["size", /景別|鏡位|景框/], ["move", /運鏡|鏡頭運動|攝影機/], ["sec", /^時間|秒|時長|timecode|^tc$|^time$/], ["snd", /收音|音效|現場音/], ["no", /^鏡$|^cut|^no\.?$|^#$|編號|鏡號|序號|鏡次|^分鏡$|順序/], ["scene", /場景|地點|場次/], ["who", /人物|演員|角色|出鏡/], ["prop", /道具|服裝/], ["line", /台詞|臺詞|旁白|口白|對白|字幕|^vo|聲音|文案|口播/], ["note", /備註|附註|note|注意/], ["img", /參考圖|分鏡圖|圖片/], ["shot", /畫面|說明|內容|鏡頭|描述|動作|運鏡/]]) if (r.test(h)) return k; return ""; };
+const secs = t => { const v = (String(t).match(/\d+(?::\d+)*(?:\.\d+)?/g) || []).map(x => x.split(":").reduce((s, n) => s * 60 + +n, 0)); return v.length > 1 ? (v[1] > v[0] ? +(v[1] - v[0]).toFixed(1) : "") : v[0] || ""; };
+function tsv(t) { const R = [[]]; let c = "", q = false; for (let i = 0; i < t.length; i++) { const x = t[i]; if (q) { if (x === '"') { if (t[i + 1] === '"') { c += x; i++; } else q = false; } else c += x; } else if (x === '"' && !c) q = true; else if (x === "\t") { R.at(-1).push(c); c = ""; } else if (x === "\n") { R.at(-1).push(c); c = ""; R.push([]); } else if (x !== "\r") c += x; } R.at(-1).push(c); return R; }
+function fromRows(R) {
+  let map = null; const out = [];
+  for (const r of R) {
+    const m = r.map(role), hit = new Set(m.filter(Boolean));
+    if (hit.size >= 2 && (hit.has("shot") || hit.has("line"))) { map = m; continue; }
+    if (!map) continue;
+    const c = {}; r.forEach((v, i) => { const k = map[i]; v = v.trim(); if (!k || k === "no" || k === "img" || !v) return; if (k === "sec") c.sec = String(secs(v)); else c[k] = c[k] ? c[k] + "\n" + v : v; });
+    if (Object.keys(c).some(k => k !== "sec")) out.push(newCut(c));
+  }
+  return out;
+}
+/* 企劃文字：【段落】＋「0–3 秒」＋「畫面：」「字幕：」 */
+let doc = null;
+const TIME = /^(\d+(?:\.\d+)?)\s*[-–—~～至]\s*(\d+(?:\.\d+)?)\s*(?:秒|s|sec)\s*(?:[｜|：:]?\s*(.*))?$/i, CLOCK = /^(\d{1,2}:\d{2}(?:\s*[-–—~～至]\s*\d{1,2}:\d{2})?)\s*[｜|：:]?\s*(.*)$/;
+/* 企劃裡「語氣：」「大綱：」這類短標題，放進對應欄位 */
+const planKey = t => { t = t.trim(); const M = { brief: /^(企劃)?目的$/, outline: /^(故事|影片|內容)?大綱$|^劇情$/, msg: /^核心(訊息|概念)?$|^主題$/, aud: /^(目標)?(觀眾|受眾|客群|族群|TA)$/i, hook: /^(開頭|開場)(三秒|鉤子)?$|^hook$/i, body: /^中段(安排)?$/, cta: /^(結尾|行動呼籲|CTA)$/i, tone: /^(語氣|調性|氛圍|風格)$/, look: /^(視覺|色調|畫面風格|視覺風格)$/, music: /^(聲音|音樂|音效|配樂|BGM)$/i, caption: /^(字幕|字卡)$/, ref: /^參考(影片|資料|連結)?$/, product: /^(產品|商品|服務)$/, must: /^(必講|必講重點|必提|重點)$/, mshot: /^必拍(畫面)?$/, avoid: /^(禁忌|不能說|注意事項|避免)$/, promo: /^(優惠|活動|優惠活動)$/, legal: /^(警語|法規)$/, hash: /^(標籤|hashtags?|標記)$/i, spec: /^(交付|規格|交付內容|交付規格)$/, lic: /^授權(範圍)?$/ }; return Object.keys(M).find(k => M[k].test(t)); };
+function fromDoc(text) {
+  const rows = text.split(/\r?\n/).map(x => x.trim()).filter(x => x && !/^[━─—\-=＝_*]{3,}$/.test(x));
+  if (rows.filter(x => TIME.test(x)).length < 2) return null;
+  const secs = [{ t: "", b: [] }]; rows.forEach(x => { const m = /^【(.+)】$/.exec(x); m ? secs.push({ t: m[1], b: [] }) : secs.at(-1).b.push(x); });
+  const d = { title: "", call: "", date: "", addr: "", brief: "", memo: "", parts: [], cuts: [], flow: [], asks: [], cast: [] }, brief = [], memo = [];
+  const put = (k, v) => d[k] = d[k] ? d[k] + "\n" + v : v;
+  secs.forEach(({ t, b }) => {
+    if (b.some(x => TIME.test(x))) {
+      const [a, ...n] = t.split(/[｜|]/), part = newPart({ name: (n.join("｜") || a).trim() }); let c = null, last = null;
+      for (const x of b) {
+        const m = TIME.exec(x), kv = /^([^：:]{1,8})[：:]\s*(.*)$/.exec(x);
+        if (m) { c = newCut({ part: part.id, sec: String(+(m[2] - m[1]).toFixed(1)), scene: (m[3] || "").trim() }); d.cuts.push(c); last = null; continue; }
+        const P = kv && [["cover", /^封面/], ["copy", /^文案/], ["pin", /置頂|留言/], ["head", /^標題/], ["who", /^主角|^人物|^演員/], ["len", /長度|片長|秒數/], ["point", /賣點|重點/]].find(r => r[1].test(kv[1]));
+        const C = kv && role(kv[1]);
+        if (c && C && !/^(cover|copy|pin)$/.test(P?.[0])) { c[C] = c[C] ? c[C] + "\n" + kv[2] : kv[2]; last = [c, C]; }
+        else if (P) { part[P[0]] = kv[2]; last = [part, P[0]]; }
+        else if (last) last[0][last[1]] += "\n" + x;
+        else if (!c) part.point += (part.point ? "\n" : "") + x; else c.note += (c.note ? "\n" : "") + x;
+      }
+      d.parts.push(part);
+    } else if (/流程|時間表|rundown/i.test(t)) {
+      let side = false;
+      for (const x of b) { const m = CLOCK.exec(x); if (m) { side = false; d.flow.push({ id: uid(), time: m[1].replace(/\s/g, ""), what: m[2].trim() }); } else if (/^[・•·\-]/.test(x) && !side && d.flow.length) d.flow.at(-1).what += "\n" + x; else { if (!/^[・•·\-]/.test(x)) { side = true; if (memo.length) memo.push(""); } memo.push(x); } }
+    } else if (/確認|待辦|問題/.test(t)) b.forEach(x => d.asks.push({ id: uid(), t: x.replace(/^(?:\d+[.、)]|[・•·\-])\s*/, "") }));
+    else if (!t) { d.title = (b[0] || "").split(/[｜|]/)[0].trim(); brief.push(...b.slice(1)); const h = b[0] || "", k = /(\d{1,2}):(\d{2})/.exec(h), w = /(?:週|周|星期|禮拜)([一二三四五六日天])/.exec(h);
+      if (k) d.call = k[1].padStart(2, "0") + ":" + k[2];
+      if (w) { const n = new Date(); n.setDate(n.getDate() + ("日一二三四五六".indexOf(w[1].replace("天", "日")) - n.getDay() + 7) % 7); d.date = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`; } }
+    else if (/演員|角色|人物表/.test(t)) b.forEach(x => { const m = /^(?:[・•·\-]\s*)?([^：:]{1,12})[：:]\s*(.*)$/.exec(x); d.cast.push({ id: uid(), role: m ? m[1] : "", name: m ? m[2] : x.replace(/^[・•·\-]\s*/, "") }); });
+    else if (/設定|方向|概念|企劃/.test(t)) b.forEach(x => { const m = /^(?:[・•·\-]\s*)?([^：:]{1,8})[：:]\s*(.+)$/.exec(x), k = m && planKey(m[1]); if (k && k !== "brief") put(k, m[2]); else brief.push(k ? m[2] : x); });
+    else if (planKey(t)) planKey(t) === "brief" ? brief.push(...b) : put(planKey(t), b.join("\n"));
+    else { if (memo.length) memo.push(""); memo.push(t, ...b); }
+  });
+  d.brief = brief.join("\n"); d.memo = memo.join("\n");
+  d.addr = (/[\u4e00-\u9fff]{2,}[路街](?:[一二三四五六七八九十]段)?\s*\d+(?:-\d+)?\s*號/.exec(text) || [""])[0];
+  if (d.parts.length === 1) { const a = d.parts[0]; d.target = String(goalOf(a.len) || ""); d.title = a.head || d.title; d.brief = [d.brief, a.point].filter(Boolean).join("\n"); }
+  return d;
+}
+function mergeDoc(d) {
+  const old = clone(p), one = d.parts.length === 1 && !p.parts.length, has = c => ["shot", "line", "broll", "note", "img"].some(k => c[k]);
+  p.cuts = p.cuts.filter(has);
+  if (!one && !p.parts.length && p.cuts.length) { const a = newPart({ name: p.title }); p.parts.push(a); p.cuts.forEach(c => c.part = a.id); }
+  if (one) d.cuts.forEach(c => c.part = ""); else p.parts.push(...d.parts);
+  p.cuts.push(...d.cuts); p.flow.push(...d.flow); p.asks.push(...d.asks); p.cast.push(...d.cast);
+  const ks = ["cuts", "parts", "flow", "asks", "cast"];
+  for (const k of ["title", "call", "date", "addr", "memo", "target", ...PLAN.flatMap(x => x[2].map(f => f[0]))]) if (d[k] && !p[k]) { p[k] = d[k]; ks.push(k); }
+  touch(...ks); draw(); scrollTo(0, 0);
+  if (d.parts.length) { p.fields = KEYS.filter(k => fieldsOf(old).includes(k) || filled(p, k)); ks.push("fields"); touch("fields"); draw(); }
+  toast("企劃放進來了", () => { if (p?.id === old.id) { ks.forEach(k => p[k] = old[k] ?? ""); touch(...ks); draw(); } });
+}
+$("pfile").onchange = async () => { const f = $("pfile").files[0]; if (f) { $("pt").value = await f.text(); readText(); } };
+let pasted = [];
+const pinfo = (n, how) => { $("pinfo").textContent = n ? `讀到 ${n} 顆 cut（${how}）` : ""; $("pgo").disabled = !n; };
+function readText() {
+  const t = $("pt").value; pasted = []; doc = fromDoc(t);
+  if (doc) { const n = [doc.parts.length > 1 && doc.parts.length + " 支影片", doc.cuts.length + " 顆 cut", doc.flow.length && doc.flow.length + " 段流程", doc.asks.length && doc.asks.length + " 項待確認"].filter(Boolean); pasted = doc.cuts; $("pinfo").textContent = "讀到 " + n.join("、"); $("pgo").disabled = false; return; }
+  if (t.includes("\t")) { pasted = fromRows(tsv(t)); if (pasted.length) return pinfo(pasted.length, "依表頭分欄"); }
+  pasted = t.split(/\n+/).map(x => x.trim()).filter(Boolean).map(line => newCut({ line })); pinfo(pasted.length, "沒有讀到表頭，一行一顆，放在台詞");
+}
+$("pt").oninput = readText;
+$("pt").onpaste = e => {
+  const h = e.clipboardData.getData("text/html"); if (!/<table/i.test(h)) return;
+  const d = new DOMParser().parseFromString(h, "text/html"); d.querySelectorAll("br").forEach(b => b.replaceWith("\n")); d.querySelectorAll("p,li,div").forEach(b => b.append("\n"));
+  const R = [...d.querySelectorAll("tr")].map(tr => [...tr.cells].map(c => c.textContent.replace(/[ \t\u00a0]+/g, " ").replace(/\s*\n\s*/g, "\n").trim())), got = fromRows(R);
+  if (!got.length) return;
+  e.preventDefault(); $("pt").value = R.map(r => r.join("｜").replace(/\n/g, " ")).join("\n"); doc = null; pasted = got; pinfo(got.length, "依表頭分欄");
+};
+$("paste").onclick = () => { $("pt").value = ""; $("pfile").value = ""; doc = null; pasted = []; pinfo(0); $("d-paste").returnValue = ""; $("d-paste").showModal(); };
+$("d-paste").onclose = () => { if ($("d-paste").returnValue !== "go" || !pasted.length) return; if (doc) return mergeDoc(doc); const empty = c => !["shot", "line", "broll", "snd", "note", "img"].some(k => c[k]); const old = clone(p.cuts), pid = p.id; p.cuts = [...p.cuts.filter(c => !empty(c)), ...pasted.map(c => ({ ...c, part: p.parts.at(-1)?.id || "" }))]; touch("cuts"); draw(); toast(`加入 ${pasted.length} 顆 cut`, () => { if (p?.id === pid) { p.cuts = old; touch("cuts"); draw(); } }); };
+
+/* ---------- 更多 ---------- */
+$("more").onclick = () => { $("d-more").returnValue = ""; $("d-more").showModal(); };
+$("d-more").onclose = async () => {
+  const v = $("d-more").returnValue;
+  if (v === "dup") { const d = clone(p); delete d.id; create({ ...d, title: (p.title || "未命名腳本") + "（複製）", got: [], createdAt: Date.now(), updatedAt: Date.now() }); toast("複製好了，現在在新的這支"); }
+  if (v === "del") { $("delname").textContent = p.title || "未命名腳本"; $("d-del").returnValue = ""; $("d-del").showModal(); }
+  if (v === "copy") {
+    const H = ["cut", "時間", "畫面", "台詞", "B-roll", "備註"], L = labels(p); let t = 0, last;
+    const R = p.cuts.map((c, i) => { if (c.part !== last) { t = 0; last = c.part; } const s = secOf(c), a = t; t += s; return [L[i], s ? `${a}-${t}s` : "", [[c.size, c.move].filter(Boolean).join("、"), c.shot].filter(Boolean).join("\n"), c.line, lines(c.broll).join("；"), [c.snd && "收音：" + c.snd, c.note, c.prop && "道具：" + c.prop].filter(Boolean).join("\n")]; });
+    const html = `<table>${[H, ...R].map(r => `<tr>${r.map(x => `<td>${esc(x).replace(/\n/g, "<br>")}</td>`).join("")}</tr>`).join("")}</table>`, plain = [H, ...R].map(r => r.map(x => String(x ?? "").replace(/\s*\n\s*/g, " ")).join("\t")).join("\n");
+    try { try { await navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([html], { type: "text/html" }), "text/plain": new Blob([plain], { type: "text/plain" }) })]); } catch { await navigator.clipboard.writeText(plain); } toast("分鏡表複製好了，到拍攝清單選「直接貼上」"); }
+    catch { toast("瀏覽器不讓這個頁面複製，請改用輸出的 PDF 導入"); }
+  }
+};
+$("d-del").onclose = () => { if ($("d-del").returnValue !== "go") return; const id = p.id; dirty = {}; clearTimeout(timer); all = all.filter(x => x.id !== id); p = null; open(null); if (db) write(() => db.doc("projects/" + id).delete()); else localSave(); };
+
+/* ---------- PDF ---------- */
+const SEC = { info: "基本資訊", plan: "企劃內容", cast: "演員", style: "風格", brand: "品牌要求", deliver: "交付", script: "分鏡", cam: "景別、運鏡", pic: "參考圖", note: "收音、B-roll、備註", tags: "場景、人物、道具", call: "通告", flow: "流程", scene: "場景整理", broll: "B-roll 清單", prop: "道具服裝", who: "演出", gear: "器材", crew: "聯絡人", asks: "待確認", memo: "備忘" };
+const CLIENT = ["info", "plan", "cast", "style", "brand", "deliver", "script", "cam", "pic"];
+let opt = { sec: Object.keys(SEC), dir: "landscape", foot: "霂影像 MOVE Film Production", ...(LS.get("scriptdesk-pdf") || {}) };
+if (!opt.seen) opt.sec = [...new Set([...opt.sec, "plan", "cast", "style", "brand", "deliver", "cam"])];
+$("opts").innerHTML = Object.entries(SEC).map(([k, n]) => `<label><input type="checkbox" id="o-${k}" value="${k}">${n}</label>`).join("");
+const putOpt = () => { for (const k in SEC) $("o-" + k).checked = opt.sec.includes(k); $("o-dir").value = opt.dir; $("o-foot").value = opt.foot; };
+const readOpt = () => { opt = { sec: Object.keys(SEC).filter(k => $("o-" + k).checked), dir: $("o-dir").value, foot: $("o-foot").value, seen: 2 }; LS.set("scriptdesk-pdf", opt); };
+$("pdfset").onclick = () => { putOpt(); $("d-pdf").returnValue = ""; $("d-pdf").showModal(); };
+$("d-pdf").addEventListener("change", readOpt); $("d-pdf").addEventListener("input", readOpt);
+$("d-pdf").onclick = e => { const b = e.target.closest("[data-pre]"); if (b) { opt.sec = b.dataset.pre === "client" ? CLIENT : Object.keys(SEC); putOpt(); readOpt(); } };
+$("d-pdf").onclose = () => $("d-pdf").returnValue === "go" && makePDF();
+$("pdf").onclick = () => makePDF();
+async function makePDF() {
+  if (!opt.sec.length) return toast("PDF 內容一項都沒選");
+  const b = $("pdf"), x = clone(p); if (!fieldsOf(x).includes("cast")) x.cast = []; b.disabled = true; flush();
+  try {
+    const pics = {}; let miss = 0;
+    if (opt.sec.includes("script") && opt.sec.includes("pic")) await Promise.all(x.cuts.filter(c => c.img).map(async c => { const r = await picData(c.img); if (r) pics[c.id] = r; else miss++; }));
+    const blob = await ScriptPDF.make(x, { ...opt, sec: new Set(opt.sec), pics, PLAN: planOf(x), gather: gather(x), groups: groups(x), nth, secOf, split }, m => b.textContent = m);
+    const d = new Date(), name = `${(x.title || "腳本").replace(/[\\/:*?"<>|#%&]+/g, " ").trim()}${x.ver ? "_" + x.ver.replace(/[^\w.\u3400-\u9fff-]/g, "") : ""}_${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}.pdf`;
+    await saveFile(name, blob);
+    toast(miss ? `PDF 好了，但有 ${miss} 張參考圖讀不到` : "PDF 輸出好了");
+  } catch (e) { console.error(e); toast(e?.code === "declined" ? "已取消下載" : e?.code === "rate_limited" ? "剛剛的下載還沒確認完，等一下再按" : "PDF 沒有輸出成功，請重新整理再試一次"); }
+  b.disabled = false; b.textContent = "輸出 PDF";
+}
+
+/* ---------- 提示 ---------- */
+let tt = 0;
+function toast(m, undo) { const t = $("toast"), b = t.lastElementChild; t.firstElementChild.textContent = m; b.hidden = !undo; b.onclick = () => { t.hidden = true; undo(); }; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, undo ? 8000 : 4000); }
+
+/* ---------- 範例 ---------- */
+const DEMO = { title: "範例：週末早晨手沖咖啡", client: "虛構咖啡品牌", platform: "Instagram Reels", ratio: "9:16 直式", target: "30", ver: "v1", kind: "產品介紹", brief: "用一個安靜的早晨帶出濾掛包很省事。", outline: "放假的早上，女生睡醒後沖一杯濾掛咖啡，窩在沙發慢慢喝。", aud: "25–40 歲，平日忙、假日想放鬆的人", tone: "安靜、溫暖", look: "自然晨光，低飽和", music: "輕鋼琴，保留注水聲", must: "不用磨豆\n不用洗器具", mshot: "產品包裝清楚入鏡一次", cast: [{ id: uid(), role: "女生", name: "", look: "米白睡衣，淡妝", desc: "剛睡醒，動作慢" }], call: "09:00", wrapt: "12:00", place: "自家客廳",
+  cuts: [
+    { shot: "窗簾拉開，光灑進來，女生伸懶腰", size: "中景", move: "固定", line: "女：放假的早上，我只想做一件事。", scene: "客廳", who: "女生", prop: "睡衣", broll: "窗邊光影", note: "開頭不上字卡" },
+    { shot: "拆開濾掛包，掛上杯子", size: "特寫", move: "固定", line: "女：不用磨豆，也不用洗一堆器具。", scene: "廚房中島", who: "女生", prop: "濾掛包、白色馬克杯", broll: "包裝正面\n撕開包裝的手", note: "" },
+    { shot: "熱水注入，粉層慢慢膨脹", size: "微距", move: "慢動作", line: "", sec: "4", scene: "廚房中島", prop: "手沖壺、白色馬克杯", broll: "蒸氣特寫", note: "保留注水聲" },
+    { shot: "窩在沙發喝第一口，看向窗外", size: "中近景", move: "推近", line: "女：就這樣，什麼都不趕。", scene: "客廳", who: "女生", prop: "毛毯、白色馬克杯", broll: "", note: "結尾上品牌字卡" }].map(newCut),
+  gear: ["相機", "50mm 微距鏡頭", "腳架", "收音麥克風"].map(t => ({ id: uid(), t })), flow: [["09:00", "集合、布置廚房中島"], ["09:30", "拍廚房 cut 2、3"], ["10:45", "拍客廳 cut 1、4"], ["11:40", "補 B-roll"]].map(([time, what]) => ({ id: uid(), time, what })), crew: [{ id: uid(), role: "導演／攝影", name: "", time: "09:00" }] };
+
+/* ---------- 啟動 ---------- */
+function start(h) {
+  hotState = h || {};
+  window.claude?.hot?.snapshot?.(() => ({ id: p?.id, tab, y: scrollY }));
+  drawHome();
+  boot();
+}
+const loaded = () => { if (ready) return; ready = true; if (hotState.id && all.some(x => x.id === hotState.id)) { open(hotState.id, hotState.tab); scrollTo(0, hotState.y || 0); } else drawHome(); };
+async function boot() {
+  const use = n => window.claude?.use ? window.claude.use(n).catch(() => null) : Promise.resolve(null);
+  use("assets").then(a => assets = a); use("downloads").then(d => dl = d);
+  const slow = setTimeout(() => $("load").textContent = "連線比較慢，還在載入…", 10000);
+  db = await use("db"); 
+  if (!db) { clearTimeout(slow); all = (await localLoad()).map(fill); if (!window.claude) { $("manual").href = "manual.html"; $("local").hidden = false; return loaded(); } $("warn").hidden = false; $("warn").textContent = "現在沒有連上雲端，內容只會存在這台裝置的瀏覽器。請登入 Claude 再打開。"; return loaded(); }
+  db.collection("projects").onSnapshot(s => {
+    clearTimeout(slow);
+    const busy = Object.keys(dirty).length > 0;
+    const next = s.docs.map(d => ({ ...fill(clone(d.data())), id: d.id }));
+    if (p) {
+      const n = next.find(x => x.id === p.id), i = next.indexOf(n);
+      if (!n) { if (!s.metadata?.fromCache && all.length && (p.createdAt || 0) < Date.now() - 15000) { const gone = p.title; all = next; p = null; dirty = {}; open(null); toast(`「${gone || "未命名腳本"}」已經被刪除`); return; } next.push(p); }
+      else if (busy || (n.updatedAt || 0) <= (p.updatedAt || 0)) next[i] = p;
+      else { Object.assign(p, n); next[i] = p; const a = document.activeElement?.id, el = document.activeElement, at = el?.selectionStart; draw(); if (a && $(a) && $(a) !== document.activeElement) { $(a).focus({ preventScroll: true }); try { $(a).setSelectionRange(at, at); } catch {} } }
+    }
+    all = next; if (s.docs.length || !s.metadata?.fromCache) loaded(); if (!p) drawHome();
+  }, e => { console.error(e); clearTimeout(slow); $("load").textContent = "讀不到腳本，請重新整理頁面再試。"; });
+}
+addEventListener("claude:export", e => { if (p) e.detail.setRows("#cuts", p.cuts.map((c, i) => ({ cut: String(i + 1), 秒數: String(secOf(c) || ""), 景別: c.size || "", 運鏡: c.move || "", 畫面: c.shot, 台詞: c.line, 收音: c.snd || "", "B-roll": c.broll, 備註: c.note, 場景: c.scene, 人物: c.who, 道具: c.prop }))); });
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+}
