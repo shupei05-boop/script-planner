@@ -45,7 +45,7 @@ input[type=checkbox]{appearance:auto;width:18px;height:18px;min-height:0;margin:
     <p>一顆 cut 一段往下寫，場景、道具和 B-roll 會自己整理好。</p>
     <div class="row" style="margin:0"><button class="main" id="new2">寫第一支</button><button id="demo">先看範例</button></div>
   </div>
-  <div id="tools" hidden style="margin-top:clamp(48px,7vw,96px)"><div class="row" style="margin:0"><button class="bare" id="bkout" style="padding-left:0">匯出備份</button><button class="bare" id="bkin">匯入備份</button><button class="bare" id="manual">使用說明</button></div><p class="sub" id="local" hidden style="margin-top:8px">腳本存在這台裝置的瀏覽器裡。換裝置或清除瀏覽資料之前，記得先匯出備份。</p><input type="file" id="bkfile" accept=".json,application/json" hidden></div>
+  <div id="tools" hidden style="margin-top:clamp(48px,7vw,96px)"><div class="row" style="margin:0"><button class="bare" id="bkout" style="padding-left:0">匯出備份</button><button class="bare" id="bkin">匯入備份</button><button class="bare" id="share" data-only="local">共同編輯</button><button class="bare" id="manual">使用說明</button></div><p class="sub" id="local" hidden style="margin-top:8px">腳本存在這台裝置的瀏覽器裡。換裝置或清除瀏覽資料之前，記得先匯出備份。</p><input type="file" id="bkfile" accept=".json,application/json" hidden></div>
 </main>
 
 <style>
@@ -205,7 +205,7 @@ dl{margin:0;display:grid;grid-template-columns:9em minmax(0,1fr);gap:12px 24px}d
   <main>
 <h1>使用說明</h1>
 <p class="lead">一支片從企劃、分鏡到拍攝當天的清單，都寫在同一個地方，最後一鍵輸出 PDF。每一段都有步驟動畫，捲到就會播放，也可以按「下一步」慢慢看。畫面中的內容是虛構範例。</p>
-<nav><button type="button" data-h="h-start">開始</button><button type="button" data-h="h-plan">企劃</button><button type="button" data-h="h-write">撰寫</button><button type="button" data-h="h-paste">貼上現有腳本</button><button type="button" data-h="h-read">閱讀</button><button type="button" data-h="h-sum">統整</button><button type="button" data-h="h-pdf">輸出 PDF</button><button type="button" data-h="h-backup">備份</button><button type="button" data-h="h-faq">常見問題</button></nav>
+<nav><button type="button" data-h="h-start">開始</button><button type="button" data-h="h-plan">企劃</button><button type="button" data-h="h-write">撰寫</button><button type="button" data-h="h-paste">貼上現有腳本</button><button type="button" data-h="h-read">閱讀</button><button type="button" data-h="h-sum">統整</button><button type="button" data-h="h-pdf">輸出 PDF</button><button type="button" data-h="h-backup">備份</button><button type="button" data-h="h-share" data-only="local">共同編輯</button><button type="button" data-h="h-faq">常見問題</button></nav>
 
 <section id="h-start"><h2>開始</h2><div><div class="t">
 <ol><li>在首頁按「寫第一支」<span data-only="local">，不用註冊或登入</span>。想先看成品，按「先看範例」。</li><li>打上片名，再依序填「企劃」和「撰寫」。</li><li>到「統整」補上拍攝日、流程和聯絡人。</li><li>按右上角「輸出 PDF」。</li></ol>
@@ -264,14 +264,20 @@ dl{margin:0;display:grid;grid-template-columns:9em minmax(0,1fr);gap:12px 24px}d
 
 <section id="h-backup"><h2>備份</h2><div><div class="t">
 <p data-only="cloud">腳本存在你的 Claude 帳號裡，換裝置登入就看得到。想另外留一份，或搬到別的地方用，再匯出備份。</p>
-<p data-only="local">腳本只存在你這台裝置的這個瀏覽器，不會上傳，別人也看不到。相對地，換電腦、換瀏覽器或清除瀏覽資料，腳本就不在了，所以要自己備份。</p>
+<p data-only="local" data-sync="on">腳本存在共同編輯的 Google 試算表裡。想另外留一份，再匯出備份。</p>
+<p data-only="local" data-sync="off">腳本只存在你這台裝置的這個瀏覽器，不會上傳，別人也看不到。相對地，換電腦、換瀏覽器或清除瀏覽資料，腳本就不在了，所以要自己備份。</p>
 <ol><li>回到首頁，按最下面的「匯出備份」，會下載一個檔案，圖片也在裡面。</li><li>要還原時，在要用的地方打開腳本統整台，按「匯入備份」，選那個檔案。</li></ol>
 <p>匯入不會蓋掉原本的腳本。同一支如果內容不同，會多一份標上「（匯入）」。</p>
-<p data-only="local">用 Safari 的話，超過七天沒有打開，系統可能會自動清掉資料。建議用 Chrome，或每次寫完就匯出一次。</p></div><div class="tour" data-tour="backup"></div></div></section>
+<p data-only="local" data-sync="off">用 Safari 的話，超過七天沒有打開，系統可能會自動清掉資料。建議用 Chrome，或每次寫完就匯出一次。</p></div><div class="tour" data-tour="backup"></div></div></section>
 
+<section id="h-share" data-only="local"><h2>共同編輯</h2><div><div class="t">
+<p>接上自己的 Google 試算表，兩個人就能打開同一份腳本一起改。設定一次就好，另一個人只要打開邀請連結，不用設定，也不用登入。</p>
+<ol><li>在首頁按「共同編輯」，按「複製後台程式」。</li><li>按「打開 Apps Script」，把裡面原本的內容全部刪掉，貼上程式，按存檔。</li><li>按右上角「部署」，選「新增部署作業」，再按齒輪選「網頁應用程式」。</li><li>「執行身分」選「我」，「誰可以存取」選「所有人」，再按「部署」。</li><li>Google 會要求授權。出現「未經驗證」時，按「進階」，再按「前往」，這是你自己剛貼上的程式。</li><li>複製 /exec 結尾的網址，貼回「共同編輯」，按「連上」。</li><li>按「複製邀請連結」，傳給對方。</li></ol>
+<p>對方改的內容幾秒後會自己出現。兩個人改不同格都會留下，同時改同一格，以後存的為準。</p>
+<p>有邀請連結的人都能看和修改所有腳本，不要貼在公開的地方。不小心外流的話，按「換一組連結」，舊的就不能用了。</p></div></div></section>
 <section id="h-faq"><h2>常見問題</h2><div><div class="t">
-<h3 style="margin-top:0">可以和別人一起編輯嗎？</h3><p data-only="local">不行，兩台裝置的內容不會同步。可以把備份檔傳給對方匯入，或直接給 PDF。</p><p data-only="cloud">可以，在分享設定裡把編輯權限給對方。兩個人可以同時改同一支腳本，對方改的會自己出現，不用重新整理。只有同時改同一格的時候，以後存的為準。</p>
-<h3>打開後腳本不見了</h3><p data-only="local">先確認是不是同一台裝置、同一個瀏覽器，而且不是無痕視窗。都對的話，用備份檔匯入。</p><p data-only="cloud">先確認登入的是同一個 Claude 帳號，再重新整理一次。</p>
+<h3 style="margin-top:0">可以和別人一起編輯嗎？</h3><p data-only="local">可以，見上面的「共同編輯」。只想給對方看的話，直接給 PDF 就好。</p><p data-only="cloud">可以，在分享設定裡把編輯權限給對方。兩個人可以同時改同一支腳本，對方改的會自己出現，不用重新整理。只有同時改同一格的時候，以後存的為準。</p>
+<h3>打開後腳本不見了</h3><p data-only="local" data-sync="on">先確認網路正常，再重新整理一次。</p><p data-only="local" data-sync="off">先確認是不是同一台裝置、同一個瀏覽器，而且不是無痕視窗。都對的話，用備份檔匯入。</p><p data-only="cloud">先確認登入的是同一個 Claude 帳號，再重新整理一次。</p>
 <h3>PDF 裡的表情符號不見了</h3><p>PDF 的字型沒有表情符號，輸出時會拿掉，文字不受影響。</p>
 <h3>PDF 按了沒反應</h3><p>確認有網路，重新整理後再按一次。</p></div></div></section>
   </main>
@@ -281,6 +287,7 @@ dl{margin:0;display:grid;grid-template-columns:9em minmax(0,1fr);gap:12px 24px}d
 dialog{border:0;border-radius:6px;background:var(--bg);color:var(--ink);padding:clamp(24px,5vw,44px);width:min(600px,calc(100vw - 32px));max-height:88vh;overflow:auto}dialog::backdrop{background:#23232366}
 dialog form{display:grid;gap:24px}.opts{display:grid;grid-template-columns:1fr 1fr;gap:0 36px}.opts label{display:flex;gap:14px;align-items:center;min-height:44px}dialog textarea{background:var(--soft);margin:0;width:100%}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:20;background:var(--ink);color:var(--bg);border-radius:4px;padding:4px 20px;display:flex;gap:16px;align-items:center;max-width:calc(100vw - 32px);min-height:48px;font-size:15px}#toast button{background:none;padding:0;font-weight:500;text-decoration:underline;text-underline-offset:4px}
+.sy{display:grid;gap:20px}.sy[hidden]{display:none}.sy ol{margin:0;padding-left:1.4em;display:grid;gap:16px}.sy .row{margin:8px 0 0}.sy input{width:100%;margin:10px 0 0;background:var(--soft);border-radius:4px;padding:0 14px;min-height:48px}#sy-msg:empty{display:none}
 </style>
 <dialog id="d-pdf"><form method="dialog">
   <h2>PDF 內容</h2>
@@ -302,11 +309,21 @@ dialog form{display:grid;gap:24px}.opts{display:grid;grid-template-columns:1fr 1
   <h2 style="margin-bottom:14px">更多</h2>
   <button value="copy">複製分鏡表，貼到拍攝清單</button><button value="dup">複製成新腳本</button><button value="help">使用說明</button><button value="del">刪除這支腳本</button><button class="bare" value="">關閉</button>
 </form></dialog>
+<dialog id="d-sync"><form method="dialog" onsubmit="return false"><h2>共同編輯</h2>
+  <div id="sy-off" class="sy"><p class="sub">接上你的 Google 試算表，就能和別人一起改同一份腳本。只要設定一次。</p>
+    <ol><li>複製後台程式，貼到 Apps Script，把原本的內容全部換掉，再存檔。<span class="row"><button type="button" id="sy-code">複製後台程式</button><a class="bare" href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">打開 Apps Script</a></span></li><li>按右上角「部署」、「新增部署作業」，再按齒輪選「網頁應用程式」。</li><li>「執行身分」選「我」，「誰可以存取」選「所有人」，按「部署」並完成授權。</li><li>把 /exec 結尾的網址貼在這裡。<input id="sy-url" type="url" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec" aria-label="網頁應用程式網址"></li></ol>
+    <div><button type="button" class="main" id="sy-go">連上</button></div></div>
+  <div id="sy-on" class="sy" hidden><p class="sub">腳本存在 Google 試算表裡，對方改的內容幾秒後會自己出現。有邀請連結的人都能看和修改所有腳本。</p>
+    <div class="row"><button type="button" class="main" id="sy-link">複製邀請連結</button><button type="button" id="sy-sheet">打開試算表</button></div>
+    <div class="row"><button type="button" class="bare" id="sy-re" style="padding-left:0">換一組連結</button><button type="button" class="bare" id="sy-leave">這台不再連線</button></div></div>
+  <div id="sy-join" class="sy" hidden><p>有人邀請你一起編輯腳本。加入後，新增和修改的內容對方都看得到。</p><p class="sub">這台原本的腳本不會放進去，也不會被刪掉。</p><div><button type="button" class="main" id="sy-yes">加入</button></div></div>
+  <p id="sy-msg" role="status"></p><div><button type="button" class="bare" id="sy-close" style="padding-left:0">關閉</button></div></form></dialog>
 <dialog id="d-del"><form method="dialog"><h2>刪除這支腳本？</h2><p id="delname"></p><p class="sub">刪除後無法復原。</p><div class="row"><button value="">保留</button><button class="main push" value="go">刪除</button></div></form></dialog>
 <div id="toast" role="status" hidden><span></span><button hidden>復原</button></div>
 <input type="file" id="file" accept="image/*" hidden>
 <datalist id="plats"><option>Instagram Reels<option>YouTube<option>YouTube Shorts<option>TikTok<option>Facebook<option>廣告投放</datalist><datalist id="scenes"></datalist><datalist id="casts"></datalist><datalist id="types"><option>形象影片<option>產品介紹<option>開箱<option>劇情<option>訪談<option>教學<option>Vlog<option>店家介紹<option>活動紀錄<option>廣告</datalist>
 <script src="pdf.js"></script>
+<script src="sync.js"></script>
 <script src="app.js"></script>
 <script src="tour.js"></script>
 </body>

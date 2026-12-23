@@ -226,7 +226,7 @@ function open(id, t) {
 $("back").onclick = () => open(null);
 
 /* ---------- 使用說明（同一頁切換，網址加 #help 可以直接打開） ---------- */
-document.querySelectorAll("[data-only]").forEach(e => e.hidden = e.dataset.only !== (window.claude ? "cloud" : "local"));
+document.querySelectorAll("[data-only]").forEach(e => e.hidden = e.dataset.only !== (window.claude ? "cloud" : "local") || (e.dataset.sync && (e.dataset.sync === "on") !== !!window.DeskSync?.on));
 let helpY = 0;
 function help(on) {
   if (on === !$("help").hidden) return;
@@ -246,11 +246,19 @@ async function saveFile(name, blob) {
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
 const asData = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(b); });
+async function upPics(x) { for (const c of x.cuts) if (/^data:image\//.test(c.img)) c.img = assets ? (await assets.upload(await new Promise(async r => (await shrink(unData(c.img), 1400)).toBlob(r, "image/jpeg", .85)))).id : ""; }
+/* 第一次連上共同編輯：把這台原本的腳本放上去（這台的也留著） */
+async function moveUp() {
+  const have = new Set(all.map(x => x.id)), list = clone(await localLoad()).filter(x => x.id && !have.has(x.id)); let n = 0;
+  try { for (const x of list) { const { id, ...d } = fill(x); toast(`正在把這台的腳本放上去，${n + 1}／${list.length}`); await upPics(d); await db.doc("projects/" + id).set(d); n++; }
+    DS.moved(); toast(n ? `連上了，${n} 支腳本已經放上去` : "連上了，可以複製邀請連結給對方"); }
+  catch (e) { console.error(e); toast("腳本還沒全部放上去，重新整理頁面會再試一次"); }
+}
 $("bkout").onclick = async () => {
   if (!all.length) return toast("還沒有腳本可以備份");
   try {
     let miss = 0; const list = clone(all);
-    for (const x of list) for (const c of x.cuts) if (c.img && !c.img.startsWith("data:")) try { const r = await fetch(src(c.img)); if (!r.ok) throw 0; c.img = await asData(await r.blob()); } catch { c.img = ""; miss++; }
+    for (const x of list) for (const c of x.cuts) if (c.img && !c.img.startsWith("data:")) try { c.img = await asData(await grab(c.img)); } catch { c.img = ""; miss++; }
     await saveFile(`腳本備份_${stamp()}.json`, new Blob([JSON.stringify({ app: "scriptdesk", v: 1, projects: list })], { type: "application/json" }));
     toast(`備份了 ${list.length} 支腳本${miss ? `，有 ${miss} 張圖片讀不到` : ""}`);
   } catch (e) { console.error(e); toast(e?.code === "declined" ? "已取消下載" : "備份沒有成功，再試一次"); }
@@ -268,7 +276,7 @@ $("bkfile").onchange = async () => {
       const id = was || !/^[\w-]{1,60}$/.test(raw.id || "") ? "p" + uid() : raw.id;
       delete x.id; if (was) x.title = (x.title || "未命名腳本") + "（匯入）";
       x.cuts = x.cuts.map(c => newCut(c));
-      if (db) { for (const c of x.cuts) if (/^data:image\//.test(c.img)) c.img = assets ? (await assets.upload(await new Promise(async r => (await shrink(unData(c.img), 1400)).toBlob(r, "image/jpeg", .85)))).id : ""; await db.doc("projects/" + id).set(x); }
+      if (db) { await upPics(x); await db.doc("projects/" + id).set(x); }
       if (!all.some(a => a.id === id)) all.push({ id, ...x }); n++;
     }
     if (!db && n) await localSave();
@@ -292,7 +300,10 @@ function draw() {
 }
 const grow = () => { if (!CSS.supports("field-sizing", "content")) document.querySelectorAll("#edit textarea").forEach(fit); };
 const fit = t => { t.style.height = "auto"; t.style.height = t.scrollHeight + 2 + "px"; };
-const src = id => /^(data|blob):/.test(id) ? id : "/_blob/" + encodeURIComponent(id);
+const DS = window.DeskSync?.on ? window.DeskSync : null;
+const src = id => /^(data|blob):/.test(id) ? id : DS ? DS.url(id) : "/_blob/" + encodeURIComponent(id);
+const grab = async id => { if (id.startsWith("data:")) return unData(id); if (DS) return DS.blob(id); const r = await fetch(src(id)); if (!r.ok) throw 0; return r.blob(); };
+if (DS) { let q; addEventListener("desk-img", () => { clearTimeout(q); q = setTimeout(refresh, 80); }); addEventListener("beforeunload", e => { flush(); if (fly.length) e.preventDefault(); }); }
 const num = i => String(i + 1).padStart(2, "0");
 function ddHTML(c, k, n, L) {
   const v = c[k] || "", all = Object.values(L).flat();
@@ -453,7 +464,7 @@ async function setPic(id, f) {
   } catch (e) { console.error(e); toast(db && !assets ? "只有能編輯這個頁面的人可以上傳圖片" : "這張圖片沒有放成功，換 JPG 或 PNG 再試一次"); }
 }
 async function picData(id) {
-  try { const b = id.startsWith("data:") ? unData(id) : await (await fetch(src(id))).blob(); const c = await shrink(b, 700); return { data: c.toDataURL("image/jpeg", .85), w: c.width, h: c.height }; }
+  try { const b = await grab(id); const c = await shrink(b, 700); return { data: c.toDataURL("image/jpeg", .85), w: c.width, h: c.height }; }
   catch (e) { console.error(e); return null; }
 }
 
@@ -658,9 +669,9 @@ function start(h) {
 const loaded = () => { if (ready) return; ready = true; if ($("help").hidden && hotState.id && all.some(x => x.id === hotState.id)) { open(hotState.id, hotState.tab); scrollTo(0, hotState.y || 0); } else drawHome(); };
 async function boot() {
   const use = n => window.claude?.use ? window.claude.use(n).catch(() => null) : Promise.resolve(null);
-  use("assets").then(a => assets = a); use("downloads").then(d => dl = d);
+  if (!DS) use("assets").then(a => assets = a); use("downloads").then(d => dl = d);
   const slow = setTimeout(() => $("load").textContent = "連線比較慢，還在載入…", 10000);
-  db = await use("db"); 
+  db = DS ? DS.db : await use("db"); if (DS) assets = DS.assets; let move = DS?.move;
   if (!db) { clearTimeout(slow); all = (await localLoad()).map(fill); if (!window.claude) { $("local").hidden = false; return loaded(); } $("warn").hidden = false; $("warn").textContent = "現在沒有連上雲端，內容只會存在這台裝置的瀏覽器。請登入 Claude 再打開。"; return loaded(); }
   db.collection("projects").onSnapshot(s => {
     clearTimeout(slow);
@@ -671,7 +682,7 @@ async function boot() {
       else { next[i] = p; if (absorb(p.id, now.get(p.id), fresh(p.id, now.get(p.id)))) refresh(); }
     }
     now.forEach((d, id) => { if (id === p?.id) return; raw.set(id, d); fly = fly.filter(fresh(id, d)); if (fly.some(f => f.id === id)) next[next.findIndex(x => x.id === id)] = { ...decode(baseOf(id)), id }; });
-    all = next; if (s.docs.length || !s.metadata?.fromCache) loaded(); if (!p) drawHome();
+    all = next; if (s.docs.length || !s.metadata?.fromCache) loaded(); if (!p) drawHome(); if (move) { move = false; moveUp(); }
   }, e => { console.error(e); clearTimeout(slow); $("load").textContent = "讀不到腳本，請重新整理頁面再試。"; });
 }
 addEventListener("claude:export", e => { if (p) e.detail.setRows("#cuts", p.cuts.map((c, i) => ({ cut: String(i + 1), 秒數: String(secOf(c) || ""), 景別: c.size || "", 運鏡: c.move || "", 畫面: c.shot, 台詞: c.line, 收音: c.snd || "", "B-roll": c.broll, 備註: c.note, 場景: c.scene, 人物: c.who, 道具: c.prop }))); });

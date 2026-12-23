@@ -18,7 +18,13 @@
 
 ## 資料存在哪裡
 
-腳本只存在使用者自己的瀏覽器（IndexedDB），不會上傳。換裝置請用首頁的「匯出備份」和「匯入備份」。
+平常只存在使用者自己的瀏覽器（IndexedDB），不會上傳。換裝置請用首頁的「匯出備份」和「匯入備份」。
+
+## 共同編輯
+
+把 `backend/Code.gs` 部署成自己的 Google Apps Script 網頁應用程式，在首頁的「共同編輯」貼上網址，腳本就會存進自己的 Google 試算表，再用邀請連結和別人一起改。步驟見[使用說明](https://shupei05-boop.github.io/script-planner/#help)。
+
+網址和金鑰只存在使用者的瀏覽器和邀請連結裡，不在這個專案中。有邀請連結的人可以讀寫全部腳本，請不要公開。
 
 ## 在自己的電腦執行
 
@@ -36,6 +42,7 @@ python3 -m http.server 8000
 | --- | --- |
 | `index.html` | 版面、樣式和使用說明 |
 | `app.js` | 編輯、儲存、匯入、備份 |
+| `sync.js`、`backend/Code.gs` | 共同編輯的網頁端和後台 |
 | `pdf.js` | PDF 排版 |
 | `tour.js`、`images/` | 使用說明的步驟動畫 |
 | `fonts/` | PDF 用的中文字型 |
