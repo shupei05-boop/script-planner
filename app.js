@@ -437,9 +437,9 @@ function fromDoc(text) {
   return d;
 }
 function mergeDoc(d) {
-  const old = clone(p), one = d.parts.length === 1 && !p.parts.length, has = c => ["shot", "line", "broll", "note", "img"].some(k => c[k]);
+  const old = clone(p), has = c => ["shot", "line", "broll", "snd", "note", "img"].some(k => c[k]), one = d.parts.length === 1 && !p.parts.length && !p.cuts.some(has);
   p.cuts = p.cuts.filter(has);
-  if (!one && !p.parts.length && p.cuts.length) { const a = newPart({ name: p.title }); p.parts.push(a); p.cuts.forEach(c => c.part = a.id); }
+  if (!one && !p.parts.length && p.cuts.length) { const a = newPart({ head: p.title, len: p.target ? p.target + " 秒" : "" }); p.parts.push(a); p.cuts.forEach(c => c.part = a.id); }
   if (one) d.cuts.forEach(c => c.part = ""); else p.parts.push(...d.parts);
   p.cuts.push(...d.cuts); p.flow.push(...d.flow); p.asks.push(...d.asks); p.cast.push(...d.cast);
   const ks = ["cuts", "parts", "flow", "asks", "cast"];

@@ -37,7 +37,7 @@ python3 -m http.server 8000
 | `index.html` | 版面和樣式 |
 | `app.js` | 編輯、儲存、匯入、備份 |
 | `pdf.js` | PDF 排版 |
-| `manual.html` | 使用說明 |
+| `manual.html`、`tour.js` | 使用說明和步驟動畫 |
 | `fonts/` | PDF 用的中文字型 |
 
 ## 使用的字型和套件
