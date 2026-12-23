@@ -22,7 +22,7 @@ const localSave = () => write(() => boxDo("readwrite", s => s.put(clone(all), "p
 
 async function create(o) {
   const id = "p" + uid(), d = newProject(o); d.fields = fieldsOf(d, LS.get("scriptdesk-fields") || BASE);
-  all.unshift({ id, ...d });
+  raw.set(id, clone(d)); all.unshift({ id, ...d });
   open(id);
   if (db) write(() => db.doc("projects/" + id).set(d)); else localSave();
   return id;
@@ -44,13 +44,122 @@ function flush() {
   const ks = Object.keys(dirty);
   if (!p || !ks.length) return chain;
   dirty = {};
-  const id = p.id, patch = { updatedAt: p.updatedAt };
-  ks.forEach(k => patch[k] = clone(p[k] ?? ""));
-  if (db) return write(() => db.doc("projects/" + id).update(patch));
+  if (db) {
+    const id = p.id, patch = delta(p, baseOf(id));
+    if (!Object.keys(patch).length) return write(async () => {});
+    patch.updatedAt = p.updatedAt; const f = { id, patch }; fly.push(f);
+    return write(() => db.doc("projects/" + id).update(patch).then(() => landed(f), e => { fly = fly.filter(x => x !== f); throw e; }));
+  }
   return localSave();
 }
 addEventListener("visibilitychange", () => document.hidden && flush());
 addEventListener("pagehide", flush);
+
+/* ---------- 兩個人一起改：每一格各自存 ----------
+   文件裡的陣列是底稿，m 只記改過的格子：m.cuts[id][欄位]。雲端更新時會逐層合併，所以兩個人改不同格不會互蓋。
+   _o 是排序，_x 是已刪除。raw 是雲端最新內容，fly 是送出但還沒在雲端看到的修改。 */
+const raw = new Map(), seenAt = new Map(); let fly = [];
+const LISTS = ["cuts", "parts", "crew", "flow", "gear", "asks", "cast"], SETS = ["got", "fields"];
+const isO = v => !!v && typeof v === "object" && !Array.isArray(v);
+const canon = v => JSON.stringify(v ?? "", (k, x) => isO(x) ? Object.fromEntries(Object.keys(x).sort().map(q => [q, x[q]])) : x), eq = (a, b) => canon(a) === canon(b);
+const deep = (a, b) => { const o = { ...a }; for (const k in b) o[k] = isO(b[k]) && isO(o[k]) ? deep(o[k], b[k]) : b[k]; return o; };
+const inside = (a, b) => Object.keys(b).every(k => k === "updatedAt" || (isO(b[k]) ? isO(a?.[k]) && inside(a[k], b[k]) : eq(a?.[k], b[k])));
+const baseOf = id => fly.reduce((a, f) => f.id === id ? deep(a, f.patch) : a, raw.get(id) || {});
+const byOrd = (a, b) => a.o - b.o || (a.it.id < b.it.id ? -1 : a.it.id > b.it.id ? 1 : 0);
+function items(d, k) {
+  const m = { ...d.m?.[k] }, out = [], add = (x, o) => { const { _o, _x, ...it } = x; if (!_x) out.push({ o: _o ?? o, it }); };
+  (Array.isArray(d[k]) ? d[k] : []).forEach((x, i) => { const id = x.id || "i" + i; add({ ...x, id, ...m[id] }, i); delete m[id]; });
+  Object.values(m).forEach(x => x.id && add(x, 1e6));
+  return out.sort(byOrd);
+}
+function decode(d) {
+  const { m, ...r } = d, x = fill(r);
+  LISTS.forEach(k => x[k] = items(d, k).map(a => a.it));
+  SETS.forEach(k => { if (Array.isArray(x[k]) && m?.[k]) x[k] = [...new Set([...x[k], ...Object.keys(m[k])])].filter(q => m[k][q] !== false); });
+  return clone(x);
+}
+/* 排序：盡量不動原本的順序值，只給新的或搬動過的插一個中間值 */
+function orders(ids, has) {
+  const known = ids.map((id, i) => ({ i, a: has.get(id) })).filter(x => x.a), best = known.map(() => 1), prev = known.map(() => -1);
+  known.forEach((x, n) => { for (let j = 0; j < n; j++) if (byOrd(known[j].a, x.a) < 0 && best[j] + 1 > best[n]) { best[n] = best[j] + 1; prev[n] = j; } });
+  const res = ids.map(() => null); for (let n = best.indexOf(Math.max(...best)); n >= 0 && known.length; n = prev[n]) res[known[n].i] = known[n].a.o;
+  const kept = res.slice();
+  for (let i = 0; i < res.length; i++) if (res[i] === null) {
+    let e = i; while (e < res.length && res[e] === null) e++;
+    const lo = i ? res[i - 1] : null, hi = e < res.length ? res[e] : null, n = e - i;
+    if (lo !== null && hi !== null && hi - lo < 1e-7) return ids.map((_, q) => q);
+    for (let q = 0; q < n; q++) res[i + q] = lo === null ? (hi === null ? q : hi - n + q) : hi === null ? lo + 1 + q : lo + (hi - lo) * (q + 1) / (n + 1);
+    i = e;
+  }
+  return res.map((o, i) => kept[i] === null ? o : has.get(ids[i]).o);
+}
+/* x 和雲端內容 d 差在哪，只列出不同的格子 */
+function delta(x, d) {
+  const was = decode(d), out = {}, m = {};
+  for (const k in x) if (!["id", "m", "updatedAt", "createdAt", ...LISTS, ...SETS].includes(k) && !eq(x[k], was[k])) out[k] = x[k] ?? "";
+  SETS.forEach(k => { const a = x[k], b = was[k]; if (!Array.isArray(a)) return; if (!Array.isArray(b)) return out[k] = a;
+    const c = {}; a.forEach(q => b.includes(q) || (c[q] = true)); b.forEach(q => a.includes(q) || (c[q] = false)); if (Object.keys(c).length) m[k] = c; });
+  LISTS.forEach(k => {
+    const has = new Map(items(d, k).map(a => [a.it.id, a])), ids = x[k].map(a => a.id), ord = orders(ids, has), c = {};
+    has.forEach((_, id) => ids.includes(id) || (c[id] = { _x: true }));
+    x[k].forEach((it, i) => { const a = has.get(it.id), e = a ? {} : { ...it, _x: false };
+      if (a) for (const q of new Set([...Object.keys(it), ...Object.keys(a.it)])) if (!eq(it[q], a.it[q])) e[q] = it[q] ?? "";
+      if (!a || a.o !== ord[i]) e._o = ord[i];
+      if (Object.keys(e).length) c[it.id] = e; });
+    if (Object.keys(c).length) m[k] = c;
+  });
+  if (Object.keys(m).length) out.m = m;
+  return clone(out);
+}
+/* 雲端有新內容：把還沒存的修改疊上去，放回正在編輯的 p；回傳畫面需不需要更新 */
+function absorb(id, n, keep) {
+  const mine = delta(p, baseOf(id)), bare = () => canon({ ...p, updatedAt: 0 }), seen = bare();
+  if (n) raw.set(id, n); fly = fly.filter(keep);
+  const q = decode(deep(baseOf(id), mine));
+  LISTS.forEach(k => { const old = new Map(p[k].map(x => [x.id, x])); q[k] = q[k].map(x => { const o = old.get(x.id); if (!o) return x; for (const f in o) if (!(f in x)) delete o[f]; return Object.assign(o, x); }); });
+  for (const k in p) if (!(k in q) && k !== "id") delete p[k];
+  Object.assign(p, q, { id });
+  return bare() !== seen;
+}
+const fresh = (id, n) => f => f.id !== id || !(inside(n, f.patch) || (f.done && Date.now() - f.done > 2500));
+/* 存好幾秒後，以雲端看到的為準（兩個人改同一格時，後存的贏） */
+function landed(f) {
+  f.done = Date.now();
+  setTimeout(() => { if (!fly.includes(f) || !(seenAt.get(f.id) >= f.done)) return; const keep = a => a !== f; if (p?.id === f.id) { if (absorb(f.id, null, keep)) refresh(); } else fly = fly.filter(keep); }, 3000);
+}
+/* 更新畫面但不打斷打字：格子數沒變就原地換字，注音選字時先等一下 */
+let composing = false, waiting = false;
+addEventListener("compositionstart", () => composing = true, true);
+addEventListener("compositionend", () => { composing = false; if (waiting) setTimeout(refresh, 0); }, true);
+function refresh() {
+  if (!p) return; if (composing) { waiting = true; return; } waiting = false;
+  const el = document.activeElement, id = el?.id, at = el?.selectionStart, y = scrollY;
+  if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && $("edit").contains(el) && inPlace(el)) return;
+  draw(); if (scrollY !== y) scrollTo(0, y);
+  if (id && $(id) && $(id) !== document.activeElement) { $(id).focus({ preventScroll: true }); try { $(id).setSelectionRange(at, at); } catch {} }
+}
+function inPlace(el) {
+  const same = (sel, attr, ids) => [...document.querySelectorAll(sel)].map(e => e.dataset[attr]).join() === ids.join();
+  if (tab === "read" || tab === "sum") return false;
+  if (tab === "write") {
+    if (!same("#cuts .cut", "id", groups(p).flatMap(g => g.idx.map(i => p.cuts[i].id))) || !same("#cuts .part", "part", p.parts.map(a => a.id))) return false;
+    if (p.cuts.some(c => { const im = document.querySelector(`.cut[data-id="${c.id}"] .pic img`); return (im?.getAttribute("src") || "") !== (c.img ? src(c.img) : ""); })) return false;
+  }
+  if (tab === "plan" && !same("#s-cast .ed", "id", p.cast.map(x => x.id))) return false;
+  const put = (e, v) => { if (e.value === v) return; if (e === el && e.tagName !== "SELECT") { const at = Math.min(e.selectionStart ?? 0, v.length); e.value = v; try { e.setSelectionRange(at, at); } catch {} return; } if (e.tagName === "SELECT" && e.dataset.c) { const k = e.dataset.c; e.outerHTML = ddHTML(p.cuts.find(c => c.id === e.closest(".cut").dataset.id), k, k === "size" ? "景別" : "運鏡", k === "size" ? SIZE : MOVE); } else { e.value = v; if (e.tagName === "TEXTAREA" && !CSS.supports("field-sizing", "content")) fit(e); } };
+  document.querySelectorAll("[data-k]").forEach(e => put(e, p[e.dataset.k] || ""));
+  if (tab === "write") {
+    document.querySelectorAll("#cuts [data-c]").forEach(e => put(e, p.cuts.find(c => c.id === e.closest(".cut").dataset.id)[e.dataset.c] || ""));
+    document.querySelectorAll("#cuts [data-pf]").forEach(e => put(e, p.parts.find(a => a.id === e.closest(".part").dataset.part)[e.dataset.pf] || ""));
+    drawTime();
+  } else {
+    const on = fieldsOf(p); KEYS.forEach(k => $("pick-" + k).checked = on.includes(k));
+    document.querySelectorAll("#plan [data-f]").forEach(e => e.hidden = !on.includes(e.dataset.f)); document.querySelectorAll("#plan [data-g]").forEach(e => e.hidden = !e.querySelector("[data-f]:not([hidden])"));
+    $("castsec").hidden = !on.includes("cast"); $("pickn").textContent = `已選 ${on.length} 項`;
+    document.querySelectorAll("#s-cast [data-l]").forEach(e => put(e, p.cast.find(x => x.id === e.closest(".ed").dataset.id)[e.dataset.f] || ""));
+  }
+  return true;
+}
 
 /* ---------- 時間 ---------- */
 const guess = c => { const t = String(c.line || "").replace(/^[^\s：:]{1,6}[：:]/gm, "").replace(/[（(][^）)]*[）)]/g, ""); const zh = (t.match(/[\u3400-\u9fff]/g) || []).length, en = (t.match(/[A-Za-z0-9.]+/g) || []).length; return zh || en ? Math.max(1, Math.round(zh / 4.5 + en / 2.5)) : 0; };
@@ -555,14 +664,13 @@ async function boot() {
   if (!db) { clearTimeout(slow); all = (await localLoad()).map(fill); if (!window.claude) { $("local").hidden = false; return loaded(); } $("warn").hidden = false; $("warn").textContent = "現在沒有連上雲端，內容只會存在這台裝置的瀏覽器。請登入 Claude 再打開。"; return loaded(); }
   db.collection("projects").onSnapshot(s => {
     clearTimeout(slow);
-    const busy = Object.keys(dirty).length > 0;
-    const next = s.docs.map(d => ({ ...fill(clone(d.data())), id: d.id }));
+    const now = new Map(s.docs.map(d => [d.id, clone(d.data())])), next = [...now].map(([id, d]) => ({ ...decode(d), id })); now.forEach((_, id) => seenAt.set(id, Date.now()));
     if (p) {
       const n = next.find(x => x.id === p.id), i = next.indexOf(n);
       if (!n) { if (!s.metadata?.fromCache && all.length && (p.createdAt || 0) < Date.now() - 15000) { const gone = p.title; all = next; p = null; dirty = {}; open(null); toast(`「${gone || "未命名腳本"}」已經被刪除`); return; } next.push(p); }
-      else if (busy || (n.updatedAt || 0) <= (p.updatedAt || 0)) next[i] = p;
-      else { Object.assign(p, n); next[i] = p; const a = document.activeElement?.id, el = document.activeElement, at = el?.selectionStart; draw(); if (a && $(a) && $(a) !== document.activeElement) { $(a).focus({ preventScroll: true }); try { $(a).setSelectionRange(at, at); } catch {} } }
+      else { next[i] = p; if (absorb(p.id, now.get(p.id), fresh(p.id, now.get(p.id)))) refresh(); }
     }
+    now.forEach((d, id) => { if (id === p?.id) return; raw.set(id, d); fly = fly.filter(fresh(id, d)); if (fly.some(f => f.id === id)) next[next.findIndex(x => x.id === id)] = { ...decode(baseOf(id)), id }; });
     all = next; if (s.docs.length || !s.metadata?.fromCache) loaded(); if (!p) drawHome();
   }, e => { console.error(e); clearTimeout(slow); $("load").textContent = "讀不到腳本，請重新整理頁面再試。"; });
 }
