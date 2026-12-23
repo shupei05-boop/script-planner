@@ -45,7 +45,7 @@ input[type=checkbox]{appearance:auto;width:18px;height:18px;min-height:0;margin:
     <p>一顆 cut 一段往下寫，場景、道具和 B-roll 會自己整理好。</p>
     <div class="row" style="margin:0"><button class="main" id="new2">寫第一支</button><button id="demo">先看範例</button></div>
   </div>
-  <div id="tools" hidden style="margin-top:clamp(48px,7vw,96px)"><div class="row" style="margin:0"><button class="bare" id="bkout" style="padding-left:0">匯出備份</button><button class="bare" id="bkin">匯入備份</button><a class="bare" id="manual" href="manual.html" target="_blank" rel="noopener">使用說明</a></div><p class="sub" id="local" hidden style="margin-top:8px">腳本存在這台裝置的瀏覽器裡。換裝置或清除瀏覽資料之前，記得先匯出備份。</p><input type="file" id="bkfile" accept=".json,application/json" hidden></div>
+  <div id="tools" hidden style="margin-top:clamp(48px,7vw,96px)"><div class="row" style="margin:0"><button class="bare" id="bkout" style="padding-left:0">匯出備份</button><button class="bare" id="bkin">匯入備份</button><button class="bare" id="manual">使用說明</button></div><p class="sub" id="local" hidden style="margin-top:8px">腳本存在這台裝置的瀏覽器裡。換裝置或清除瀏覽資料之前，記得先匯出備份。</p><input type="file" id="bkfile" accept=".json,application/json" hidden></div>
 </main>
 
 <style>
@@ -175,6 +175,109 @@ select.dd:has(option[value=""]:checked){color:var(--sub)}select option,select op
 </section>
 
 <style>
+#help{--a:clamp(90px,14vw,190px);letter-spacing:.04em;line-height:1.8;
+h1,h2,h3{font-weight:500;margin:0}h1{font-size:clamp(28px,4vw,42px);line-height:1.3;letter-spacing:.08em}h2{font-size:20px;line-height:1.5;letter-spacing:.08em}h3{font-size:16px;margin-top:32px}
+p{margin:0}.lead{margin-top:20px;max-width:40em}a{color:inherit;text-underline-offset:4px}
+nav{display:flex;flex-wrap:wrap;gap:4px 24px;margin-top:36px;font-size:15px}nav button{min-height:44px;color:var(--sub);background:none;font-size:15px;padding:0}nav button:hover{color:var(--ink)}
+section{scroll-margin-top:70px;display:grid;grid-template-columns:var(--a) minmax(0,1fr);gap:20px var(--g);margin-top:clamp(72px,9vw,120px)}
+.t{max-width:44em}.t>*+*{margin-top:14px}.t h3{margin-top:34px}ol,ul{margin:0;padding-left:1.4em}li+li{margin-top:8px}
+img{display:block;width:100%;height:auto}.im{background:#f4f4f4;padding:clamp(10px,2vw,24px);margin-top:28px!important;max-width:none}.nar{max-width:420px}
+pre{background:var(--soft);padding:20px 24px;margin:0;overflow-x:auto;font:14px/1.8 "Noto Sans TC","PingFang TC",monospace}
+dl{margin:0;display:grid;grid-template-columns:9em minmax(0,1fr);gap:12px 24px}dt{color:var(--sub)}dd{margin:0}
+@media(max-width:700px){section{grid-template-columns:minmax(0,1fr)}dl{grid-template-columns:minmax(0,1fr);gap:0}dd{margin-bottom:14px}}
+.tour{margin-top:32px}.t+.tour{margin-top:36px}
+.cap{display:flex;gap:20px;align-items:baseline;justify-content:space-between;min-height:2.4em}.cap p{font-weight:500;font-size:18px;line-height:1.6}.cap span{color:var(--sub);font-size:14px;flex:none}
+.stage{position:relative;aspect-ratio:8/5;overflow:hidden;background:#f4f4f4;border:clamp(8px,1.4vw,16px) solid #f4f4f4;margin-top:10px}
+.cam{position:absolute;inset:0;transform-origin:0 0;transition:transform 1s cubic-bezier(.4,0,.2,1)}.cam img{position:absolute;inset:0;height:100%;opacity:0;transition:opacity .35s}
+.cur{position:absolute;width:0;height:0;transition:left .95s cubic-bezier(.4,0,.2,1),top .95s cubic-bezier(.4,0,.2,1),transform 1s cubic-bezier(.4,0,.2,1),opacity .3s}.cur svg{position:absolute;left:-5px;top:-3px;filter:drop-shadow(0 1px 2px #0004)}
+.cur::before{content:"";position:absolute;left:-20px;top:-20px;width:40px;height:40px;border-radius:50%;background:#23232333;transform:scale(0);opacity:0}.cur.hit::before{animation:hit .6s ease-out}
+.ctl{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin-top:12px}.ctl button{font:inherit;font-size:15px;letter-spacing:inherit;color:inherit;border:0;background:none;min-height:44px;padding:0 12px;cursor:pointer;border-radius:4px}.ctl [data-d=play]{background:var(--soft);min-width:104px}.ctl button:disabled{opacity:.35;cursor:default}.ctl button:focus-visible,summary:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.seg{display:flex;gap:4px;flex:1 1 200px}.seg button{flex:1;padding:0;min-width:0;display:flex;align-items:center}.seg b{display:block;height:4px;width:0;background:var(--ink)}.seg button{background:linear-gradient(var(--soft),var(--soft)) center/100% 4px no-repeat}
+.tour details{margin-top:8px;font-size:15px}.tour summary{cursor:pointer;color:var(--sub);padding:8px 0;list-style:none}.tour summary::-webkit-details-marker{display:none}.tour details[open] summary{margin-bottom:6px}
+@media(max-width:700px){.cap{min-height:3.4em}.seg{flex-basis:100%}}
+@media(prefers-reduced-motion:reduce){.cam,.cam img,.cur{transition:none!important}.cur.hit::before{animation:none}}
+}
+@keyframes hit{0%{transform:scale(.2);opacity:1}100%{transform:scale(1.5);opacity:0}}
+#help main{max-width:1360px;margin:auto;padding:clamp(32px,5vw,64px) clamp(20px,4.5vw,72px) 140px}
+</style>
+<div id="help" hidden>
+  <div class="bar"><div class="wrap row"><button class="bare" id="helpback" style="padding-left:0">返回</button></div></div>
+  <main>
+<h1>使用說明</h1>
+<p class="lead">一支片從企劃、分鏡到拍攝當天的清單，都寫在同一個地方，最後一鍵輸出 PDF。每一段都有步驟動畫，捲到就會播放，也可以按「下一步」慢慢看。畫面中的內容是虛構範例。</p>
+<nav><button type="button" data-h="h-start">開始</button><button type="button" data-h="h-plan">企劃</button><button type="button" data-h="h-write">撰寫</button><button type="button" data-h="h-paste">貼上現有腳本</button><button type="button" data-h="h-read">閱讀</button><button type="button" data-h="h-sum">統整</button><button type="button" data-h="h-pdf">輸出 PDF</button><button type="button" data-h="h-backup">備份</button><button type="button" data-h="h-faq">常見問題</button></nav>
+
+<section id="h-start"><h2>開始</h2><div><div class="t">
+<ol><li>在首頁按「寫第一支」<span data-only="local">，不用註冊或登入</span>。想先看成品，按「先看範例」。</li><li>打上片名，再依序填「企劃」和「撰寫」。</li><li>到「統整」補上拍攝日、流程和聯絡人。</li><li>按右上角「輸出 PDF」。</li></ol>
+<p>打字就會自動儲存，上方出現「已儲存」就可以放心離開。</p></div><div class="tour" data-tour="start"></div></div></section>
+
+<section id="h-plan"><h2>企劃</h2><div><div class="t">
+<p>「要填的項目」勾哪個，下面就出現哪個。每支腳本各自勾選，開新腳本時會沿用上次的組合。</p>
+<dl><dt>內容</dt><dd>企劃目的、大綱、核心訊息、目標觀眾、開頭三秒、中段安排、結尾</dd><dt>演員</dt><dd>角色、姓名、造型服裝、個性和表演提醒</dd><dt>風格</dt><dd>調性、視覺、旁白口吻、音樂音效、字幕字卡、參考影片</dd><dt>品牌要求</dt><dd>產品服務、必講重點、必拍畫面、不能說不能拍、優惠活動、警語法規、標記和 Hashtag</dd><dt>交付</dt><dd>客戶窗口、交付內容、初剪日、修改次數、上片日、授權範圍</dd></dl>
+<p>取消勾選不會刪掉寫過的字，只是先收起來，勾回來就會出現。</p></div>
+<div class="im"><img src="images/plan.jpg" alt="企劃頁：基本資訊和要填的項目" width="1600" height="1075" loading="lazy"></div></div></section>
+
+<section id="h-write"><h2>撰寫</h2><div><div class="t">
+<p>一顆 cut 一列，點格子就能打字。</p>
+<dl><dt>秒數</dt><dd>可以不填，會用台詞字數估算。填了目標秒數，上方會顯示多或少幾秒。</dd><dt>參考圖</dt><dd>點「放圖片」選檔案，或在那一列直接貼上截圖。</dd><dt>景別、運鏡</dt><dd>下拉選單。沒有想要的，選「自己填…」。</dd><dt>人物、道具</dt><dd>用「、」隔開，統整頁才會分成一項一項。</dd><dt>B-roll</dt><dd>一行寫一個。</dd></dl>
+<h3>換順序、插入、刪除</h3><p>每列最右邊的「更多」可以上移、下移、插入、複製、刪除。用電腦時，也可以拖曳左邊的大數字換順序。刪錯了，按畫面下方的「復原」。</p>
+<h3>快速加下一顆</h3><p>在任何一格按 Ctrl + Enter（Mac 是 ⌘ + Enter），場景和人物會沿用上一顆。</p>
+<h3>一份企劃有好幾支影片</h3><p>按「新增一支影片」。每支有自己的標題、主角、賣點、封面大字和秒數。清單裡的 2-3，就是第二支的第 3 顆。</p></div>
+<div class="tour" data-tour="write"></div>
+<div class="im nar"><img src="images/phone.jpg" alt="手機上的撰寫頁" loading="lazy"></div></div></section>
+
+<section id="h-paste"><h2>貼上現有腳本</h2><div><div class="t">
+<p>在「撰寫」最下面按「貼上現有腳本」。兩種都讀得懂：</p>
+<ul><li><b>分鏡表</b>：從 Google 文件、Word 或 Excel 複製整張表格，連表頭一起貼。表頭寫鏡號、秒數、畫面、旁白、收音、備註這類說法都可以。</li><li><b>文字企劃</b>：照下面的寫法，會自動分成好幾支影片和一顆顆 cut。</li></ul>
+<pre>【第一支｜開箱】
+標題：打開來看看
+0–3 秒
+畫面：手把盒子推進畫面
+字幕：等了兩週
+3–8 秒
+畫面：拆開包裝
+字幕：先看包裝
+
+【拍攝流程】
+13:00 進場、架器材
+13:30 拍第一支
+
+【要跟客戶確認】
+1. 產品什麼時候寄到？</pre>
+<p>貼上後會先告訴你讀到幾顆，確認再按「加入腳本」。PDF 不能直接貼，請用原本的文件。</p></div>
+<div class="tour" data-tour="paste"></div></div></section>
+
+<section id="h-read"><h2>閱讀</h2><div><div class="t"><p>只留排好的內容，沒有輸入欄和按鈕，適合給客戶看稿或自己念一遍。沒填的欄位不會出現。</p></div>
+<div class="im"><img src="images/read.jpg" alt="閱讀頁：排好的分鏡表" width="1600" height="1075" loading="lazy"></div></div></section>
+
+<section id="h-sum"><h2>統整</h2><div><div class="t">
+<p><b>自動整理：</b>場景、B-roll、道具服裝和演出人員，從腳本抓出來，標明是哪幾顆。點場景旁的數字，會跳回那顆 cut。</p>
+<p><b>自己填：</b>通告、流程、器材、聯絡人、待確認、備忘。在流程或器材按 Enter，會直接加下一列。器材可以帶入上一支的清單。</p></div>
+<div class="tour" data-tour="sum"></div></div></section>
+
+<section id="h-pdf"><h2>輸出 PDF</h2><div><div class="t">
+<p>按「輸出 PDF」就會下載。第一次要準備字型，會多等幾秒。</p>
+<p>旁邊的「PDF 內容」可以選要印哪些、直式或橫式，也能改頁尾署名，選過會記住。</p>
+<dl><dt>給客戶</dt><dd>企劃、演員、分鏡和參考圖。不含通告、聯絡人、器材、待確認和備忘。</dd><dt>給劇組</dt><dd>全部。</dd></dl>
+<p>給客戶之前，先看一次「品牌要求」和「交付」裡有沒有不想公開的內容，有的話取消勾選。</p></div>
+<div class="tour" data-tour="pdf"></div></div></section>
+
+<section id="h-backup"><h2>備份</h2><div><div class="t">
+<p data-only="cloud">腳本存在你的 Claude 帳號裡，換裝置登入就看得到。想另外留一份，或搬到別的地方用，再匯出備份。</p>
+<p data-only="local">腳本只存在你這台裝置的這個瀏覽器，不會上傳，別人也看不到。相對地，換電腦、換瀏覽器或清除瀏覽資料，腳本就不在了，所以要自己備份。</p>
+<ol><li>回到首頁，按最下面的「匯出備份」，會下載一個檔案，圖片也在裡面。</li><li>要還原時，在要用的地方打開腳本統整台，按「匯入備份」，選那個檔案。</li></ol>
+<p>匯入不會蓋掉原本的腳本。同一支如果內容不同，會多一份標上「（匯入）」。</p>
+<p data-only="local">用 Safari 的話，超過七天沒有打開，系統可能會自動清掉資料。建議用 Chrome，或每次寫完就匯出一次。</p></div><div class="tour" data-tour="backup"></div></div></section>
+
+<section id="h-faq"><h2>常見問題</h2><div><div class="t">
+<h3 style="margin-top:0">可以和別人一起編輯嗎？</h3><p data-only="local">不行，兩台裝置的內容不會同步。可以把備份檔傳給對方匯入，或直接給 PDF。</p><p data-only="cloud">可以，在分享設定裡把編輯權限給對方。同一支腳本請避免兩個人同時改，後存的會蓋掉先存的。</p>
+<h3>打開後腳本不見了</h3><p data-only="local">先確認是不是同一台裝置、同一個瀏覽器，而且不是無痕視窗。都對的話，用備份檔匯入。</p><p data-only="cloud">先確認登入的是同一個 Claude 帳號，再重新整理一次。</p>
+<h3>PDF 裡的表情符號不見了</h3><p>PDF 的字型沒有表情符號，輸出時會拿掉，文字不受影響。</p>
+<h3>PDF 按了沒反應</h3><p>確認有網路，重新整理後再按一次。</p></div></div></section>
+  </main>
+</div>
+
+<style>
 dialog{border:0;border-radius:6px;background:var(--bg);color:var(--ink);padding:clamp(24px,5vw,44px);width:min(600px,calc(100vw - 32px));max-height:88vh;overflow:auto}dialog::backdrop{background:#23232366}
 dialog form{display:grid;gap:24px}.opts{display:grid;grid-template-columns:1fr 1fr;gap:0 36px}.opts label{display:flex;gap:14px;align-items:center;min-height:44px}dialog textarea{background:var(--soft);margin:0;width:100%}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:20;background:var(--ink);color:var(--bg);border-radius:4px;padding:4px 20px;display:flex;gap:16px;align-items:center;max-width:calc(100vw - 32px);min-height:48px;font-size:15px}#toast button{background:none;padding:0;font-weight:500;text-decoration:underline;text-underline-offset:4px}
@@ -197,7 +300,7 @@ dialog form{display:grid;gap:24px}.opts{display:grid;grid-template-columns:1fr 1
 </form></dialog>
 <dialog id="d-more"><form method="dialog" style="gap:10px">
   <h2 style="margin-bottom:14px">更多</h2>
-  <button value="copy">複製分鏡表，貼到拍攝清單</button><button value="dup">複製成新腳本</button><button value="del">刪除這支腳本</button><button class="bare" value="">關閉</button>
+  <button value="copy">複製分鏡表，貼到拍攝清單</button><button value="dup">複製成新腳本</button><button value="help">使用說明</button><button value="del">刪除這支腳本</button><button class="bare" value="">關閉</button>
 </form></dialog>
 <dialog id="d-del"><form method="dialog"><h2>刪除這支腳本？</h2><p id="delname"></p><p class="sub">刪除後無法復原。</p><div class="row"><button value="">保留</button><button class="main push" value="go">刪除</button></div></form></dialog>
 <div id="toast" role="status" hidden><span></span><button hidden>復原</button></div>
@@ -205,5 +308,6 @@ dialog form{display:grid;gap:24px}.opts{display:grid;grid-template-columns:1fr 1
 <datalist id="plats"><option>Instagram Reels<option>YouTube<option>YouTube Shorts<option>TikTok<option>Facebook<option>廣告投放</datalist><datalist id="scenes"></datalist><datalist id="casts"></datalist><datalist id="types"><option>形象影片<option>產品介紹<option>開箱<option>劇情<option>訪談<option>教學<option>Vlog<option>店家介紹<option>活動紀錄<option>廣告</datalist>
 <script src="pdf.js"></script>
 <script src="app.js"></script>
+<script src="tour.js"></script>
 </body>
 </html>

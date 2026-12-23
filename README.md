@@ -3,7 +3,7 @@
 給影片拍攝用的腳本和前期統整工具。寫企劃、寫分鏡，自動整理場景、道具和 B-roll，一鍵輸出 PDF。
 
 - 打開使用：https://shupei05-boop.github.io/script-planner/
-- 使用說明：https://shupei05-boop.github.io/script-planner/manual.html
+- 使用說明：https://shupei05-boop.github.io/script-planner/#help
 
 ![撰寫頁](images/write.jpg)
 
@@ -34,10 +34,10 @@ python3 -m http.server 8000
 
 | 檔案 | 內容 |
 | --- | --- |
-| `index.html` | 版面和樣式 |
+| `index.html` | 版面、樣式和使用說明 |
 | `app.js` | 編輯、儲存、匯入、備份 |
 | `pdf.js` | PDF 排版 |
-| `manual.html`、`tour.js` | 使用說明和步驟動畫 |
+| `tour.js`、`images/` | 使用說明的步驟動畫 |
 | `fonts/` | PDF 用的中文字型 |
 
 ## 使用的字型和套件

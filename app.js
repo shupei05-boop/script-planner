@@ -110,11 +110,25 @@ $("demo").onclick = () => create(clone(DEMO));
 function open(id, t) {
   flush();
   p = all.find(x => x.id === id) || null;
-  $("home").hidden = !!p; $("edit").hidden = !p;
+  $("help").hidden = true; $("home").hidden = !!p; $("edit").hidden = !p;
   if (p) { $("stat").textContent = ""; show(t || LS.get("scriptdesk-tab") || "plan"); } else drawHome();
   scrollTo(0, 0);
 }
 $("back").onclick = () => open(null);
+
+/* ---------- 使用說明（同一頁切換，網址加 #help 可以直接打開） ---------- */
+document.querySelectorAll("[data-only]").forEach(e => e.hidden = e.dataset.only !== (window.claude ? "cloud" : "local"));
+let helpY = 0;
+function help(on) {
+  if (on === !$("help").hidden) return;
+  flush(); if (on) helpY = scrollY;
+  $("help").hidden = !on; $("home").hidden = on || !!p; $("edit").hidden = on || !p;
+  scrollTo(0, on ? 0 : helpY);
+}
+const goHelp = on => { help(on); try { if ((location.hash === "#help") !== on) on ? location.hash = "help" : history.replaceState(null, "", location.pathname + location.search); } catch {} };
+$("manual").onclick = () => goHelp(true); $("helpback").onclick = () => goHelp(false);
+$("help").addEventListener("click", e => { const b = e.target.closest("[data-h]"); if (b) $(b.dataset.h).scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" }); });
+addEventListener("hashchange", () => help(location.hash === "#help"));
 
 /* ---------- 備份 ---------- */
 const stamp = () => { const d = new Date(); return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`; };
@@ -472,6 +486,7 @@ $("d-paste").onclose = () => { if ($("d-paste").returnValue !== "go" || !pasted.
 $("more").onclick = () => { $("d-more").returnValue = ""; $("d-more").showModal(); };
 $("d-more").onclose = async () => {
   const v = $("d-more").returnValue;
+  if (v === "help") goHelp(true);
   if (v === "dup") { const d = clone(p); delete d.id; create({ ...d, title: (p.title || "未命名腳本") + "（複製）", got: [], createdAt: Date.now(), updatedAt: Date.now() }); toast("複製好了，現在在新的這支"); }
   if (v === "del") { $("delname").textContent = p.title || "未命名腳本"; $("d-del").returnValue = ""; $("d-del").showModal(); }
   if (v === "copy") {
@@ -528,16 +543,16 @@ const DEMO = { title: "範例：週末早晨手沖咖啡", client: "虛構咖啡
 function start(h) {
   hotState = h || {};
   window.claude?.hot?.snapshot?.(() => ({ id: p?.id, tab, y: scrollY }));
-  drawHome();
+  drawHome(); if (location.hash === "#help") help(true);
   boot();
 }
-const loaded = () => { if (ready) return; ready = true; if (hotState.id && all.some(x => x.id === hotState.id)) { open(hotState.id, hotState.tab); scrollTo(0, hotState.y || 0); } else drawHome(); };
+const loaded = () => { if (ready) return; ready = true; if ($("help").hidden && hotState.id && all.some(x => x.id === hotState.id)) { open(hotState.id, hotState.tab); scrollTo(0, hotState.y || 0); } else drawHome(); };
 async function boot() {
   const use = n => window.claude?.use ? window.claude.use(n).catch(() => null) : Promise.resolve(null);
   use("assets").then(a => assets = a); use("downloads").then(d => dl = d);
   const slow = setTimeout(() => $("load").textContent = "連線比較慢，還在載入…", 10000);
   db = await use("db"); 
-  if (!db) { clearTimeout(slow); all = (await localLoad()).map(fill); if (!window.claude) { $("manual").href = "manual.html"; $("local").hidden = false; return loaded(); } $("warn").hidden = false; $("warn").textContent = "現在沒有連上雲端，內容只會存在這台裝置的瀏覽器。請登入 Claude 再打開。"; return loaded(); }
+  if (!db) { clearTimeout(slow); all = (await localLoad()).map(fill); if (!window.claude) { $("local").hidden = false; return loaded(); } $("warn").hidden = false; $("warn").textContent = "現在沒有連上雲端，內容只會存在這台裝置的瀏覽器。請登入 Claude 再打開。"; return loaded(); }
   db.collection("projects").onSnapshot(s => {
     clearTimeout(slow);
     const busy = Object.keys(dirty).length > 0;
