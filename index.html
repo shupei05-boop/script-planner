@@ -37,13 +37,13 @@ input[type=checkbox]{appearance:auto;width:18px;height:18px;min-height:0;margin:
 </style>
 <div class="warn wrap" id="warn" hidden></div>
 <main class="wrap home" id="home">
-  <div class="row"><h1>先寫下來，<br>再拍出來。</h1><button class="main push" id="new">新增腳本</button></div>
+  <div class="row"><h1>先寫下來，<br>再拍出來。</h1><div class="push" style="display:flex;gap:10px"><button id="fromfile">讀取檔案</button><button class="main" id="new">新增腳本</button></div><input type="file" id="newfile" accept=".docx,.xlsx,.xlsm,.csv,.txt,.md" multiple hidden></div>
   <input id="find" type="search" placeholder="搜尋片名、客戶" aria-label="搜尋腳本" hidden style="margin-bottom:24px">
   <p class="sub" id="load">載入中…</p>
   <ul class="list" id="list"></ul>
   <div class="empty" id="empty" hidden>
     <p>一顆 cut 一段往下寫，場景、道具和 B-roll 會自己整理好。</p>
-    <div class="row" style="margin:0"><button class="main" id="new2">寫第一支</button><button id="demo">先看範例</button></div>
+    <div class="row" style="margin:0"><button class="main" id="new2">寫第一支</button><button id="fromfile2">讀取檔案</button><button class="bare" id="demo">先看範例</button></div>
   </div>
   <div id="tools" hidden style="margin-top:clamp(48px,7vw,96px)"><div class="row" style="margin:0"><button class="bare" id="bkout" style="padding-left:0">匯出備份</button><button class="bare" id="bkin">匯入備份</button><button class="bare" id="share" data-only="local">共同編輯</button><button class="bare" id="manual">使用說明</button></div><p class="sub" id="local" hidden style="margin-top:8px">腳本存在這台裝置的瀏覽器裡。換裝置或清除瀏覽資料之前，記得先匯出備份。</p><input type="file" id="bkfile" accept=".json,application/json" hidden></div>
 </main>
@@ -205,7 +205,7 @@ dl{margin:0;display:grid;grid-template-columns:9em minmax(0,1fr);gap:12px 24px}d
   <main>
 <h1>使用說明</h1>
 <p class="lead">一支片從企劃、分鏡到拍攝當天的清單，都寫在同一個地方，最後一鍵輸出 PDF。每一段都有步驟動畫，捲到就會播放，也可以按「下一步」慢慢看。畫面中的內容是虛構範例。</p>
-<nav><button type="button" data-h="h-start">開始</button><button type="button" data-h="h-plan">企劃</button><button type="button" data-h="h-write">撰寫</button><button type="button" data-h="h-paste">貼上現有腳本</button><button type="button" data-h="h-read">閱讀</button><button type="button" data-h="h-sum">統整</button><button type="button" data-h="h-pdf">輸出 PDF</button><button type="button" data-h="h-backup">備份</button><button type="button" data-h="h-share" data-only="local">共同編輯</button><button type="button" data-h="h-faq">常見問題</button></nav>
+<nav><button type="button" data-h="h-start">開始</button><button type="button" data-h="h-plan">企劃</button><button type="button" data-h="h-write">撰寫</button><button type="button" data-h="h-paste">放進現有腳本</button><button type="button" data-h="h-read">閱讀</button><button type="button" data-h="h-sum">統整</button><button type="button" data-h="h-pdf">輸出 PDF</button><button type="button" data-h="h-backup">備份</button><button type="button" data-h="h-share" data-only="local">共同編輯</button><button type="button" data-h="h-faq">常見問題</button></nav>
 
 <section id="h-start"><h2>開始</h2><div><div class="t">
 <ol><li>在首頁按「寫第一支」<span data-only="local">，不用註冊或登入</span>。想先看成品，按「先看範例」。</li><li>打上片名，再依序填「企劃」和「撰寫」。</li><li>到「統整」補上拍攝日、流程和聯絡人。</li><li>按右上角「輸出 PDF」。</li></ol>
@@ -226,8 +226,10 @@ dl{margin:0;display:grid;grid-template-columns:9em minmax(0,1fr);gap:12px 24px}d
 <div class="tour" data-tour="write"></div>
 <div class="im nar"><img src="images/phone.jpg" alt="手機上的撰寫頁" loading="lazy"></div></div></section>
 
-<section id="h-paste"><h2>貼上現有腳本</h2><div><div class="t">
-<p>在「撰寫」最下面按「貼上現有腳本」。兩種都讀得懂：</p>
+<section id="h-paste"><h2>放進現有腳本</h2><div><div class="t">
+<p>把 Word 或 Excel 檔直接拖進首頁，就會變成一支新腳本。也可以按「讀取檔案」選。已經打開一支腳本時，拖進去或按「貼上現有腳本」，會加在這支後面。</p>
+<ul><li><b>Google 文件</b>：按「檔案」→「下載」→「Microsoft Word」，再放進來。</li><li><b>Google 試算表</b>：按「檔案」→「下載」→「Microsoft Excel」，再放進來。</li><li>分鏡表要有表頭，例如 鏡號、秒數、畫面、旁白。Word 表格裡的參考圖會一起帶進來，Excel 裡的圖片不會。</li><li>檔案只在你的瀏覽器裡讀取，不會另外上傳。</li></ul>
+<h3>用貼的</h3><p>在「撰寫」最下面按「貼上現有腳本」。兩種都讀得懂：</p>
 <ul><li><b>分鏡表</b>：從 Google 文件、Word 或 Excel 複製整張表格，連表頭一起貼。表頭寫鏡號、秒數、畫面、旁白、收音、備註這類說法都可以。</li><li><b>文字企劃</b>：照下面的寫法，會自動分成好幾支影片和一顆顆 cut。</li></ul>
 <pre>【第一支｜開箱】
 標題：打開來看看
@@ -244,7 +246,7 @@ dl{margin:0;display:grid;grid-template-columns:9em minmax(0,1fr);gap:12px 24px}d
 
 【要跟客戶確認】
 1. 產品什麼時候寄到？</pre>
-<p>貼上後會先告訴你讀到幾顆，確認再按「加入腳本」。PDF 不能直接貼，請用原本的文件。</p></div>
+<p>貼上後會先告訴你讀到幾顆，確認再按「加入腳本」。PDF 讀不準，請用原本的文件。</p></div>
 <div class="tour" data-tour="paste"></div></div></section>
 
 <section id="h-read"><h2>閱讀</h2><div><div class="t"><p>只留排好的內容，沒有輸入欄和按鈕，適合給客戶看稿或自己念一遍。沒填的欄位不會出現。</p></div>
@@ -299,9 +301,9 @@ dialog form{display:grid;gap:24px}.opts{display:grid;grid-template-columns:1fr 1
 </form></dialog>
 <dialog id="d-paste"><form method="dialog">
   <h2>貼上現有腳本</h2>
-  <p class="sub">整份企劃或分鏡表都可以貼。有「0–3 秒」「畫面：」「字幕：」的文字會自動分顆，流程和待確認也會各自歸位。</p>
+  <p class="sub">整份企劃或分鏡表都可以貼，也可以把 Word、Excel 檔拖進來。有「0–3 秒」「畫面：」「字幕：」的文字會自動分顆，流程和待確認也會各自歸位。</p>
   <textarea id="pt" rows="7" aria-label="貼上腳本" style="overflow:auto;max-height:240px"></textarea>
-  <label class="sub" style="cursor:pointer;text-decoration:underline;text-underline-offset:4px;justify-self:start">或選一個文字檔<input type="file" id="pfile" accept=".txt,.md,text/plain" style="position:absolute;width:1px;min-height:0;height:1px;opacity:0"></label>
+  <label class="sub" style="cursor:pointer;text-decoration:underline;text-underline-offset:4px;justify-self:start">選擇檔案<input type="file" id="pfile" accept=".docx,.xlsx,.xlsm,.csv,.txt,.md" style="position:absolute;width:1px;min-height:0;height:1px;opacity:0"></label>
   <p id="pinfo" role="status"></p>
   <div class="row"><button class="bare" value="" style="padding-left:0">取消</button><button class="main push" value="go" id="pgo" disabled>加入腳本</button></div>
 </form></dialog>
@@ -326,7 +328,8 @@ dialog form{display:grid;gap:24px}.opts{display:grid;grid-template-columns:1fr 1
 <script src="pdf.js"></script>
 <script src="backend/code.js?v=2"></script>
 <script src="sync.js?v=2"></script>
-<script src="app.js?v=2"></script>
+<script src="read.js?v=3"></script>
+<script src="app.js?v=3"></script>
 <script src="tour.js"></script>
 </body>
 </html>

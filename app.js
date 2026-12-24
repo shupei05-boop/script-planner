@@ -207,7 +207,7 @@ function drawHome() {
   const q = $("find").value.trim().toLowerCase();
   const rows = [...all].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).filter(x => !q || ((x.title || "") + (x.client || "")).toLowerCase().includes(q));
   $("load").hidden = ready; $("empty").hidden = !ready || !!all.length; $("find").hidden = all.length < 5;
-  $("new").hidden = !all.length;
+  $("new").hidden = $("fromfile").hidden = !all.length;
   $("tools").hidden = !ready;
   $("list").innerHTML = rows.map(x => { const t = x.cuts.reduce((s, c) => s + secOf(c), 0);
     return `<li><a href="#" data-open="${esc(x.id)}"><b>${esc(x.title || "未命名腳本")}</b><span>${esc(x.client || "")}</span><span>${x.date ? esc(x.date.replace(/-/g, "/")) : "日期未定"}</span><span>${x.parts.length > 1 ? x.parts.length + " 支，" : ""}${x.cuts.length} 顆${t ? "，約 " + mmss(t) : ""}</span></a></li>`; }).join("");
@@ -575,14 +575,14 @@ function mergeDoc(d) {
   p.cuts = p.cuts.filter(has);
   if (!one && !p.parts.length && p.cuts.length) { const a = newPart({ head: p.title, len: p.target ? p.target + " 秒" : "" }); p.parts.push(a); p.cuts.forEach(c => c.part = a.id); }
   if (one) d.cuts.forEach(c => c.part = ""); else p.parts.push(...d.parts);
-  p.cuts.push(...d.cuts); p.flow.push(...d.flow); p.asks.push(...d.asks); p.cast.push(...d.cast);
-  const ks = ["cuts", "parts", "flow", "asks", "cast"];
-  for (const k of ["title", "call", "date", "addr", "memo", "target", ...PLAN.flatMap(x => x[2].map(f => f[0]))]) if (d[k] && !p[k]) { p[k] = d[k]; ks.push(k); }
+  p.cuts.push(...d.cuts); p.flow.push(...d.flow); p.asks.push(...d.asks); p.cast.push(...d.cast); p.crew.push(...(d.crew || [])); p.gear.push(...(d.gear || []));
+  const ks = ["cuts", "parts", "flow", "asks", "cast", "crew", "gear"];
+  for (const k of ["title", "client", "kind", "platform", "ratio", "due", "place", "call", "date", "addr", "memo", "target", ...PLAN.flatMap(x => x[2].map(f => f[0]))]) if (d[k] && !p[k]) { p[k] = d[k]; ks.push(k); }
   touch(...ks); draw(); scrollTo(0, 0);
-  if (d.parts.length) { p.fields = KEYS.filter(k => fieldsOf(old).includes(k) || filled(p, k)); ks.push("fields"); touch("fields"); draw(); }
+  if (!p.cuts.length) p.cuts.push(newCut());
+  if (d.parts.length || !d.cuts.length) { p.fields = KEYS.filter(k => fieldsOf(old).includes(k) || filled(p, k)); ks.push("fields"); touch("fields"); draw(); }
   toast("企劃放進來了", () => { if (p?.id === old.id) { ks.forEach(k => p[k] = old[k] ?? ""); touch(...ks); draw(); } });
 }
-$("pfile").onchange = async () => { const f = $("pfile").files[0]; if (f) { $("pt").value = await f.text(); readText(); } };
 let pasted = [];
 const pinfo = (n, how) => { $("pinfo").textContent = n ? `讀到 ${n} 顆 cut（${how}）` : ""; $("pgo").disabled = !n; };
 function readText() {
@@ -599,8 +599,88 @@ $("pt").onpaste = e => {
   if (!got.length) return;
   e.preventDefault(); $("pt").value = R.map(r => r.join("｜").replace(/\n/g, " ")).join("\n"); doc = null; pasted = got; pinfo(got.length, "依表頭分欄");
 };
-$("paste").onclick = () => { $("pt").value = ""; $("pfile").value = ""; doc = null; pasted = []; pinfo(0); $("d-paste").returnValue = ""; $("d-paste").showModal(); };
-$("d-paste").onclose = () => { if ($("d-paste").returnValue !== "go" || !pasted.length) return; if (doc) return mergeDoc(doc); const empty = c => !["shot", "line", "broll", "snd", "note", "img"].some(k => c[k]); const old = clone(p.cuts), pid = p.id; p.cuts = [...p.cuts.filter(c => !empty(c)), ...pasted.map(c => ({ ...c, part: p.parts.at(-1)?.id || "" }))]; touch("cuts"); draw(); toast(`加入 ${pasted.length} 顆 cut`, () => { if (p?.id === pid) { p.cuts = old; touch("cuts"); draw(); } }); };
+$("paste").onclick = () => { $("pt").hidden = false; $("pt").value = ""; $("pfile").value = ""; doc = null; pasted = []; pinfo(0); $("d-paste").returnValue = ""; $("d-paste").showModal(); };
+$("d-paste").onclose = () => { if ($("d-paste").returnValue !== "go" || (!doc && !pasted.length)) return; if (doc) return mergeDoc(doc); const empty = c => !["shot", "line", "broll", "snd", "note", "img"].some(k => c[k]); const old = clone(p.cuts), pid = p.id; p.cuts = [...p.cuts.filter(c => !empty(c)), ...pasted.map(c => ({ ...c, part: p.parts.at(-1)?.id || "" }))]; touch("cuts"); draw(); toast(`加入 ${pasted.length} 顆 cut`, () => { if (p?.id === pid) { p.cuts = old; touch("cuts"); draw(); } }); };
+
+/* ---------- 讀檔案：Word、Excel、Google 下載的檔案 ---------- */
+const ymd = t => { let m = /(\d{4})\s*[\/\-.年]\s*(\d{1,2})\s*[\/\-.月]\s*(\d{1,2})/.exec(t); if (!m && (m = /(\d{1,2})\s*[\/\-月]\s*(\d{1,2})/.exec(t))) m = [0, new Date().getFullYear(), m[1], m[2]]; return m && m[2] <= 12 && m[3] <= 31 ? `${m[1]}-${String(m[2]).padStart(2, "0")}-${String(m[3]).padStart(2, "0")}` : ""; };
+const infoKey = t => { t = t.replace(/[\s：:]/g, ""); const M = { title: /^(片名|影片名稱|影片標題|標題|專案名稱|案名|案件名稱|title)$/i, client: /^(客戶|品牌|客戶名稱|品牌名稱|業主|合作品牌)$/, kind: /^(影片)?類型$/, platform: /^(上線|上架|發布|發佈|投放)?平台$/, ratio: /^(影片|畫面)?(比例|尺寸)$/, target: /^(影片)?(片長|長度|秒數|目標秒數|總長|影片長度)$/, date: /^(拍攝)?日期$|^拍攝日$|^拍攝時間$/, due: /^(交片|交件|截稿)(日|日期)?$/, pub: /^(上片|上線|上架|發布|發佈)(日|日期|時間)$/, call: /^(集合|通告|到場)(時間)?$/, place: /^(拍攝)?(地點|場地)$/, addr: /^地址$/, contact: /^(客戶)?窗口$|^聯絡人$/, cast: /^(演員|人物|出演)(表)?$/ }; return Object.keys(M).find(k => M[k].test(t)) || planKey(t); };
+function fromBlocks(blocks) {
+  const d = { title: "", parts: [], cuts: [], flow: [], asks: [], cast: [], crew: [], gear: [], brief: "", memo: "" }, txt = s => String(s || "").replace(/\u0001.*?\u0002|\u0003/g, "").trim(), add = (k, v) => { if (v) d[k] = d[k] ? d[k] + "\n" + v : v; };
+  const strip = x => x.replace(/^(?:\d+[.、)]|[・•·●\-*])\s*/, ""), bare = x => x.replace(/^[【\[（(]|[】\]）)：:]$/g, "").replace(/^(?:[一二三四五六七八九十]+|\d+)[、.．]\s*/, "").trim();
+  const kv = (k, v, f = infoKey(k)) => { v = txt(v); if (!f || !v) return false;
+    if (["date", "due", "pub"].includes(f)) { const t = /(\d{1,2}):(\d{2})/.exec(v), y = ymd(v); if (f === "date" && t && !d.call) d.call = t[1].padStart(2, "0") + ":" + t[2]; if (y) d[f] = y; else add("memo", k + "：" + v); }
+    else if (f === "call") { const t = /(\d{1,2}):(\d{2})/.exec(v); t ? d.call = t[1].padStart(2, "0") + ":" + t[2] : add("memo", k + "：" + v); }
+    else if (f === "ratio") d.ratio = /9\s*[:：]\s*16|直/.test(v) ? "9:16 直式" : /16\s*[:：]\s*9|橫/.test(v) ? "16:9 橫式" : /4\s*[:：]\s*5/.test(v) ? "4:5" : /1\s*[:：]\s*1/.test(v) ? "1:1" : "";
+    else if (f === "target") { const m = /(\d+)\s*分(?:鐘)?\s*(\d+)?/.exec(v); d.target = String(m ? m[1] * 60 + +(m[2] || 0) : goalOf(v) || ""); }
+    else if (f === "cast") v.split(/[、,，\n]/).filter(Boolean).forEach(n => d.cast.push({ id: uid(), role: "", name: n.trim() }));
+    else if (f === "title") d.title ||= v; else add(f, v); return true; };
+  let sec = "", name = "";
+  const kindOf = t => /流程|時間表|rundown|通告/i.test(t) ? "flow" : /待確認|確認事項|待辦|要確認/.test(t) ? "asks" : /器材/.test(t) ? "gear" : /演員|角色|人物/.test(t) ? "cast" : /工作人員|聯絡|劇組/.test(t) ? "crew" : infoKey(t) || "";
+  const line = x => { const m = /^([^：:\n]{1,10})[：:]\s*([\s\S]+)$/.exec(strip(x)), c = CLOCK.exec(x); if (sec === "flow" && c) return d.flow.push({ id: uid(), time: c[1].replace(/\s/g, ""), what: c[2].trim() });
+    if (sec === "flow" && d.flow.length) return d.flow.at(-1).what += "\n" + x; if (sec === "asks") return d.asks.push({ id: uid(), t: strip(x) }); if (sec === "gear") return split(strip(x)).forEach(t => d.gear.push({ id: uid(), t }));
+    if (sec === "cast") return d.cast.push({ id: uid(), role: m ? m[1] : "", name: m ? m[2] : strip(x) }); if (m && !(/^https?$/.test(m[1])) && kv(m[1], m[2])) return; if (sec && sec !== "title" && sec !== "crew") { if (!kv(name, x, sec)) add("memo", x); } else add("memo", x); };
+  const listTable = (rows, k) => { /* 流程、演員、聯絡人這類表格 */
+    const T = { flow: [["time", /時間|time/i], ["what", /內容|流程|事項|項目|做什麼|說明/]], cast: [["role", /角色|身分/], ["name", /姓名|演員|名字/], ["look", /造型|服裝/], ["desc", /個性|說明|備註|描述/]], crew: [["role", /職務|職稱|工作|角色/], ["name", /姓名|名字|人員/], ["phone", /電話|手機|聯絡/], ["time", /時間/]], gear: [["t", /器材|名稱|項目|品項/]], asks: [["t", /事項|內容|問題|項目/]] }[k];
+    let map = rows[0].map(c => T.find(x => x[1].test(txt(c)))?.[0]); const headed = map.filter(Boolean).length >= Math.min(2, T.length) && !CLOCK.test(txt(rows[0][0])); if (!headed) map = rows[0].map((_, i) => T[i]?.[0]);
+    rows.slice(headed ? 1 : 0).forEach(r => { const o = { id: uid() }, rest = []; r.forEach((c, i) => { c = txt(c); if (!c) return; if (map[i]) o[map[i]] = o[map[i]] ? o[map[i]] + "\n" + c : c; else if (k === "flow") rest.push(c); }); if (rest.length) o.what = [o.what, ...rest].filter(Boolean).join("\n"); if (Object.keys(o).length > 1) d[k].push(o); }); };
+  const isHead = r => { const m = r.map(c => role(txt(c))), h = new Set(m.filter(Boolean)); return h.size >= 2 && (h.has("shot") || h.has("line")) ? m : null; };
+  const nice = t => t && !/^(分鏡|腳本|分鏡表|分鏡腳本|腳本表|拍攝腳本|影片腳本|工作表\d*|sheet\d*|shot ?list|storyboard)$/i.test(t) ? t : "";
+  blocks.forEach(b => {
+    if (b.p) { const one = !b.p.includes("\n") && b.p.length <= 30, t = bare(b.p), wrap = /^【.+】$/.test(b.p), k = one && !/[：:].+/.test(b.p) ? kindOf(t) : "";
+      if (!d.title && (b.head || (one && !k)) && !d.cuts.length && !/[：:]/.test(b.p)) { d.title = t; sec = ""; return; }
+      if (b.head || wrap || k || (one && /^第.{1,3}支/.test(t))) { sec = k && k !== "title" ? k : ""; name = k ? name : t; if (k && t.length > 12) line(b.p); return; }
+      return b.p.split("\n").forEach(x => x.trim() && line(x.trim())); }
+    const R = b.rows, k0 = b.name ? kindOf(b.name) : sec; let map = null, part = null, last = [], pre = [];
+    const clocks = R.filter(r => { const m = CLOCK.exec(txt(r[0])); return m && parseInt(m[1]) >= 5; }).length;
+    const flush = () => { if (!pre.length) return; const l = ["flow", "cast", "crew", "gear", "asks"].includes(k0) ? k0 : clocks > pre.length / 2 ? "flow" : ""; if (l) listTable(pre, l); else pre.forEach(r => { const c = r.map(txt).filter(Boolean); if (!c.length) return; if (c.length === 1) { const m = /^([^：:\n]{1,10})[：:]\s*([\s\S]+)$/.exec(c[0]); if (!(m && kv(m[1], m[2]))) { if (!d.title) d.title = c[0].split("\n")[0]; else if (c[0].length <= 30) name = c[0]; else add("memo", c[0]); } }
+        else for (let i = 0; i < c.length; i += 2) if (!(c[i + 1] && kv(c[i], c[i + 1]))) add("memo", c.slice(i, i + 2).join("：")); }); pre = []; };
+    if (clocks > R.length / 2 || k0 === "flow") { pre = R; return flush(); }
+    R.forEach((r, n) => {
+      const m = isHead(r); if (m) { flush(); if (!map || name) part = null; map = m; last = []; return; }
+      if (!map) return pre.push(r);
+      const full = r.map(txt).filter(Boolean); if (full.length === 1 && (R[n + 1] && isHead(R[n + 1]) || /^第.{1,3}支/.test(full[0]))) { name = full[0]; part = null; return; }
+      const c = {}; r.forEach((raw, i) => { const k = map[i]; if (raw === "\u0003") raw = ["scene", "who"].includes(k) ? last[i] || "" : ""; else last[i] = raw; const im = /\u0001(.*?)\u0002/.exec(raw); if (im && !c.img) c.img = im[1]; const v = txt(raw); if (!k || k === "no" || k === "img" || !v) return; if (k === "sec") c.sec = String(secs(v)); else c[k] = c[k] ? c[k] + "\n" + v : v; });
+      if (!Object.keys(c).some(k => !["sec", "scene", "who"].includes(k))) return;
+      if (/^(合計|總計|總長|total)/i.test(full[0]) ) return;
+      if (!part) { part = newPart({ head: nice(name) || nice(b.name) || "" }); d.parts.push(part); name = ""; }
+      d.cuts.push(newCut({ ...c, part: part.id }));
+    });
+    flush(); if (!b.name) sec = "";
+  });
+  if (d.parts.length === 1) { d.title ||= d.parts[0].head; } return d;
+}
+async function readFile(f) {
+  const r = await DeskRead(f); let d = null, n = 0;
+  if (r.text !== undefined) { d = fromDoc(r.text); if (!d) { const R = r.csv ? csv(r.text) : r.text.includes("\t") ? tsv(r.text) : null; d = R ? fromBlocks([{ rows: R.filter(x => x.some(c => c.trim())), name: "" }]) : null; } if (!d?.cuts.length && !r.csv) return { text: r.text }; }
+  else { const flat = r.blocks.every(b => b.p) && r.blocks.map(b => b.p).join("\n"); d = flat && fromDoc(flat) || fromBlocks(r.blocks); if (flat && !d.cuts.length && !d.parts.length) return { text: flat, d }; }
+  for (const c of d.cuts) if (c.img) try { c.img = (await shrink(await r.img(c.img), 1400)).toDataURL("image/jpeg", .85); n++; } catch { c.img = ""; }
+  d.pics = n; if (!d.title) d.title = f.name.replace(/\.[^.]+$/, ""); return { d };
+}
+const csv = t => { const R = [[]]; let c = "", q = false; for (let i = 0; i < t.length; i++) { const x = t[i]; if (q) { if (x === '"') { if (t[i + 1] === '"') { c += x; i++; } else q = false; } else c += x; } else if (x === '"') q = true; else if (x === ",") { R.at(-1).push(c); c = ""; } else if (x === "\n") { R.at(-1).push(c); c = ""; R.push([]); } else if (x !== "\r") c += x; } R.at(-1).push(c); return R; };
+const count = d => [d.parts.length > 1 && d.parts.length + " 支影片", d.cuts.length && d.cuts.length + " 顆 cut", d.pics && d.pics + " 張參考圖", d.flow.length && d.flow.length + " 段流程", d.cast.length && d.cast.length + " 位演員", d.asks.length && d.asks.length + " 項待確認"].filter(Boolean).join("、") || "企劃內容";
+const upIn = async d => { if (db && assets) await upPics(d); };
+/* 編輯中：放進視窗裡先看讀到什麼，再加入 */
+async function takeFile(f) {
+  if (!$("d-paste").open) $("paste").onclick();
+  doc = null; pasted = []; $("pgo").disabled = true; $("pt").hidden = false; $("pinfo").textContent = "讀取中…";
+  try { const { d, text } = await readFile(f); if (text !== undefined && !(d && d.cuts.length)) { $("pt").value = text; readText(); return; }
+    $("pinfo").textContent = d.pics ? "圖片整理中…" : ""; await upIn(d); doc = d; $("pt").hidden = true; $("pinfo").textContent = `${f.name}：讀到 ${count(d)}`; $("pgo").disabled = false; }
+  catch (e) { console.error(e); $("pinfo").textContent = e.say || "這個檔案讀不到，請重新存一次再試。"; }
+}
+/* 首頁：一個檔案變成一支新腳本 */
+async function newFrom(f) {
+  toast(`正在讀「${f.name}」…`);
+  try { let { d, text } = await readFile(f); if (!d?.cuts.length && text !== undefined) d = { title: f.name.replace(/\.[^.]+$/, ""), parts: [], flow: [], asks: [], cast: [], cuts: text.split(/\n+/).map(x => x.trim()).filter(Boolean).map(line => newCut({ line })) };
+    await upIn(d); await create(); mergeDoc(d); show(d.cuts.length ? "write" : "plan"); toast(`讀好了：${count(d)}`); }
+  catch (e) { console.error(e); toast(e.say || "這個檔案讀不到，請重新存一次再試。"); }
+}
+$("pfile").onchange = () => { const f = $("pfile").files[0]; $("pfile").value = ""; if (f) takeFile(f); };
+$("fromfile").onclick = $("fromfile2").onclick = () => $("newfile").click();
+$("newfile").onchange = async () => { const a = [...$("newfile").files]; $("newfile").value = ""; for (const f of a) await newFrom(f); };
+const files = e => e.dataTransfer?.types.includes("Files");
+addEventListener("dragover", e => { if (files(e)) e.preventDefault(); });
+addEventListener("drop", async e => { if (!files(e) || e.defaultPrevented) return; e.preventDefault(); const a = [...e.dataTransfer.files].filter(f => !/^image\//.test(f.type)); if (!a.length || !$("help").hidden || document.querySelector("dialog[open]:not(#d-paste)")) return; if (p) takeFile(a[0]); else for (const f of a) await newFrom(f); });
 
 /* ---------- 更多 ---------- */
 $("more").onclick = () => { $("d-more").returnValue = ""; $("d-more").showModal(); };
