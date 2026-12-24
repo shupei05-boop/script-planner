@@ -74,14 +74,21 @@ const assets = { async upload(blob) {
 /* ---------- 畫面 ---------- */
 const link = () => location.origin + location.pathname + "#join=" + btoa(JSON.stringify({ u: conf.u, k: conf.k })).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const state = t => $("sy-msg").textContent = t;
-const copy = async (t, ok) => { try { await navigator.clipboard.writeText(t); state(ok); } catch { state("瀏覽器不讓網頁複製，請換 Chrome 再試。"); } };
-let code = "";
-$("share").onclick = async () => {
-  $("sy-off").hidden = !!conf; $("sy-on").hidden = !conf; $("sy-join").hidden = true; state(""); $("d-sync").showModal();
-  if (!conf && !code) code = await fetch("backend/Code.gs").then(r => r.ok ? r.text() : "").catch(() => "");
+/* 有些瀏覽器（LINE、IG 內建的）不給複製，就把內容直接顯示出來讓人自己選取 */
+const copy = async (t, ok) => {
+  const b = $("sy-text"); let done = false;
+  b.hidden = false; b.value = t; b.focus(); b.select(); b.setSelectionRange(0, t.length);
+  try { done = document.execCommand("copy"); } catch {}
+  if (!done) try { await Promise.race([navigator.clipboard.writeText(t), new Promise((_, no) => setTimeout(no, 1500))]); done = true; } catch {}
+  if (done) { b.hidden = true; state(ok); } else { b.scrollIntoView({ block: "nearest" }); state("這個瀏覽器不給自動複製。請點一下上面的框，全選後複製。"); }
+};
+const code = window.DeskCode || "";
+$("sy-text").onclick = () => $("sy-text").select();
+$("share").onclick = () => {
+  $("sy-off").hidden = !!conf; $("sy-on").hidden = !conf; $("sy-join").hidden = true; state(""); $("sy-text").hidden = true; $("d-sync").showModal();
 };
 $("sy-close").onclick = () => $("d-sync").close();
-$("sy-code").onclick = () => code ? copy(code, "程式複製好了，貼到 Apps Script 裡。") : state("程式還沒載入，等一下再按一次。");
+$("sy-code").onclick = () => code ? copy(code, "程式複製好了，貼到 Apps Script 裡。") : state("程式沒有載入，請重新整理頁面再試。");
 $("sy-go").onclick = async () => {
   const u = $("sy-url").value.trim().replace(/[?#].*$/, "");
   if (/\/dev$/.test(u)) return state("這是測試用的網址。請複製「管理部署作業」裡 /exec 結尾的那一個。");

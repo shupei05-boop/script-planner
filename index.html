@@ -317,14 +317,16 @@ dialog form{display:grid;gap:24px}.opts{display:grid;grid-template-columns:1fr 1
     <div class="row"><button type="button" class="main" id="sy-link">複製邀請連結</button><button type="button" id="sy-sheet">打開試算表</button></div>
     <div class="row"><button type="button" class="bare" id="sy-re" style="padding-left:0">換一組連結</button><button type="button" class="bare" id="sy-leave">這台不再連線</button></div></div>
   <div id="sy-join" class="sy" hidden><p>有人邀請你一起編輯腳本。加入後，新增和修改的內容對方都看得到。</p><p class="sub">這台原本的腳本不會放進去，也不會被刪掉。</p><div><button type="button" class="main" id="sy-yes">加入</button></div></div>
+  <textarea id="sy-text" rows="6" readonly hidden aria-label="要複製的內容" style="overflow:auto;height:160px;font-size:14px"></textarea>
   <p id="sy-msg" role="status"></p><div><button type="button" class="bare" id="sy-close" style="padding-left:0">關閉</button></div></form></dialog>
 <dialog id="d-del"><form method="dialog"><h2>刪除這支腳本？</h2><p id="delname"></p><p class="sub">刪除後無法復原。</p><div class="row"><button value="">保留</button><button class="main push" value="go">刪除</button></div></form></dialog>
 <div id="toast" role="status" hidden><span></span><button hidden>復原</button></div>
 <input type="file" id="file" accept="image/*" hidden>
 <datalist id="plats"><option>Instagram Reels<option>YouTube<option>YouTube Shorts<option>TikTok<option>Facebook<option>廣告投放</datalist><datalist id="scenes"></datalist><datalist id="casts"></datalist><datalist id="types"><option>形象影片<option>產品介紹<option>開箱<option>劇情<option>訪談<option>教學<option>Vlog<option>店家介紹<option>活動紀錄<option>廣告</datalist>
 <script src="pdf.js"></script>
-<script src="sync.js"></script>
-<script src="app.js"></script>
+<script src="backend/code.js?v=2"></script>
+<script src="sync.js?v=2"></script>
+<script src="app.js?v=2"></script>
 <script src="tour.js"></script>
 </body>
 </html>
