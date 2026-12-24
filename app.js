@@ -127,6 +127,11 @@ function landed(f) {
   f.done = Date.now();
   setTimeout(() => { if (!fly.includes(f) || !(seenAt.get(f.id) >= f.done)) return; const keep = a => a !== f; if (p?.id === f.id) { if (absorb(f.id, null, keep)) refresh(); } else fly = fly.filter(keep); }, 3000);
 }
+/* 復原：只退回自己剛才那一步，對方這段時間改的會留著。before 是動作前的整份，要在動作做完後呼叫 */
+function undoer(before) {
+  const after = clone(p), was = clone(before), pid = p.id; for (const k in after) if (!(k in was)) was[k] = "";
+  return () => { if (p?.id !== pid) return; const q = decode(deep(clone(p), delta(was, after))); for (const k in q) if (k !== "id" && !eq(p[k], q[k])) { p[k] = q[k]; touch(k); } draw(); };
+}
 /* 更新畫面但不打斷打字：格子數沒變就原地換字，注音選字時先等一下 */
 let composing = false, waiting = false;
 addEventListener("compositionstart", () => composing = true, true);
@@ -400,9 +405,9 @@ $("cuts").onclick = e => {
   if (q) {
     const id = q.closest(".part").dataset.part, g = groups(p).find(x => x.part.id === id);
     if (q.dataset.p === "add") return addCut(g.idx.length ? g.idx.at(-1) + 1 : p.cuts.length, id);
-    const old = clone({ parts: p.parts, cuts: p.cuts }), pid = p.id;
+    const old = clone(p);
     p.cuts = p.cuts.filter((_, i) => !g.idx.includes(i)); p.parts = p.parts.filter(x => x.id !== id); touch("parts", "cuts"); draw();
-    return toast("刪掉這支影片了", () => { if (p?.id === pid) { Object.assign(p, old); touch("parts", "cuts"); draw(); } });
+    return toast("刪掉這支影片了", undoer(old));
   }
   const b = e.target.closest("[data-a]"); if (b) act(b.dataset.a, b.closest(".cut").dataset.id);
 };
@@ -412,10 +417,10 @@ function act(a, id) {
   if (a === "pic") { picFor = id; $("file").value = ""; $("file").click(); return; }
   if (a === "ins") return addCut(i + 1);
   if (a === "del" || a === "unpic") {
-    const pid = p.id, old = clone(p.cuts);
+    const old = clone(p);
     if (a === "del") p.cuts.splice(i, 1); else c.img = "";
     touch("cuts"); draw();
-    return toast(a === "del" ? `刪掉第 ${i + 1} 顆了` : "圖片移除了", () => { if (p?.id === pid) { p.cuts = old; touch("cuts"); draw(); } });
+    return toast(a === "del" ? `刪掉第 ${i + 1} 顆了` : "圖片移除了", undoer(old));
   }
   if (a === "copy") p.cuts.splice(i + 1, 0, { ...clone(c), id: uid() });
   if ((a === "up" || a === "down") && p.cuts[i + (a === "up" ? -1 : 1)]?.part !== c.part) c.part = p.cuts[i + (a === "up" ? -1 : 1)].part;
@@ -502,7 +507,7 @@ $("p-plan").onclick = $("p-sum").onclick = e => {
   const g = e.target.closest("[data-go]"), a = e.target.closest("[data-add]"), r = e.target.closest("[data-rm]");
   if (g) { show("write"); focusCut(g.dataset.go); }
   if (a) addRow(a.dataset.add);
-  if (r) { const k = r.dataset.rm, old = clone(p[k]), pid = p.id; p[k] = p[k].filter(x => x.id !== r.closest(".ed").dataset.id); touch(k); drawRows(k); toast("刪掉這列了", () => { if (p?.id === pid) { p[k] = old; touch(k); drawRows(k); } }); }
+  if (r) { const k = r.dataset.rm, old = clone(p); p[k] = p[k].filter(x => x.id !== r.closest(".ed").dataset.id); touch(k); drawRows(k); toast("刪掉這列了", undoer(old)); }
 };
 for (const q of ["p-sum", "p-plan"]) $(q).addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.target.dataset.l && e.target.type !== "checkbox") { e.preventDefault(); addRow(e.target.dataset.l); } });
 $("gearset").onclick = () => {
@@ -514,7 +519,7 @@ $("gearset").onclick = () => {
 
 /* ---------- 貼上現有腳本 ---------- */
 const role = h => { h = h.toLowerCase().replace(/\s/g, ""); if (!h || h.length > 14) return "";
-  for (const [k, r] of [["broll", /b-?roll|空景|補拍/], ["size", /景別|鏡位|景框/], ["move", /運鏡|鏡頭運動|攝影機/], ["sec", /^時間|秒|時長|timecode|^tc$|^time$/], ["snd", /收音|音效|現場音/], ["no", /^鏡$|^cut|^no\.?$|^#$|編號|鏡號|序號|鏡次|^分鏡$|順序/], ["scene", /場景|地點|場次/], ["who", /人物|演員|角色|出鏡/], ["prop", /道具|服裝/], ["line", /台詞|臺詞|旁白|口白|對白|字幕|^vo|聲音|文案|口播/], ["note", /備註|附註|note|注意/], ["img", /參考圖|分鏡圖|圖片/], ["shot", /畫面|說明|內容|鏡頭|描述|動作|運鏡/]]) if (r.test(h)) return k; return ""; };
+  for (const [k, r] of [["broll", /b-?roll|空景|補拍/], ["size", /景別|鏡位|景框|shotsize|shottype|framing/], ["move", /運鏡|鏡頭運動|攝影機|camera|movement/], ["sec", /^時間|秒|時長|timecode|^tc$|^time$|duration|^length$/], ["snd", /收音|音效|現場音|^sfx$|sound/], ["no", /^鏡$|^cut|^no\.?$|^#$|編號|鏡號|序號|鏡次|^分鏡$|順序|^shot(#|no\.?)?$|^scene#$/], ["scene", /場景|地點|場次|location|^scene$|setting/], ["who", /人物|演員|角色|出鏡|talent|^cast$|character/], ["prop", /道具|服裝|^props?$|wardrobe/], ["line", /台詞|臺詞|旁白|口白|對白|字幕|^vo|聲音|文案|口播|dialogue|script|audio|narration|voice|subtitle/], ["note", /備註|附註|note|注意|remark|comment/], ["img", /參考圖|分鏡圖|圖片|^image$|reference/], ["shot", /畫面|說明|內容|鏡頭|描述|動作|visual|video|description|action/]]) if (r.test(h)) return k; return ""; };
 const secs = t => { const v = (String(t).match(/\d+(?::\d+)*(?:\.\d+)?/g) || []).map(x => x.split(":").reduce((s, n) => s * 60 + +n, 0)); return v.length > 1 ? (v[1] > v[0] ? +(v[1] - v[0]).toFixed(1) : "") : v[0] || ""; };
 function tsv(t) { const R = [[]]; let c = "", q = false; for (let i = 0; i < t.length; i++) { const x = t[i]; if (q) { if (x === '"') { if (t[i + 1] === '"') { c += x; i++; } else q = false; } else c += x; } else if (x === '"' && !c) q = true; else if (x === "\t") { R.at(-1).push(c); c = ""; } else if (x === "\n") { R.at(-1).push(c); c = ""; R.push([]); } else if (x !== "\r") c += x; } R.at(-1).push(c); return R; }
 function fromRows(R) {
@@ -581,7 +586,7 @@ function mergeDoc(d) {
   touch(...ks); draw(); scrollTo(0, 0);
   if (!p.cuts.length) p.cuts.push(newCut());
   if (d.parts.length || !d.cuts.length) { p.fields = KEYS.filter(k => fieldsOf(old).includes(k) || filled(p, k)); ks.push("fields"); touch("fields"); draw(); }
-  toast("企劃放進來了", () => { if (p?.id === old.id) { ks.forEach(k => p[k] = old[k] ?? ""); touch(...ks); draw(); } });
+  toast("企劃放進來了", undoer(old));
 }
 let pasted = [];
 const pinfo = (n, how) => { $("pinfo").textContent = n ? `讀到 ${n} 顆 cut（${how}）` : ""; $("pgo").disabled = !n; };
@@ -600,7 +605,7 @@ $("pt").onpaste = e => {
   e.preventDefault(); $("pt").value = R.map(r => r.join("｜").replace(/\n/g, " ")).join("\n"); doc = null; pasted = got; pinfo(got.length, "依表頭分欄");
 };
 $("paste").onclick = () => { $("pt").hidden = false; $("pt").value = ""; $("pfile").value = ""; doc = null; pasted = []; pinfo(0); $("d-paste").returnValue = ""; $("d-paste").showModal(); };
-$("d-paste").onclose = () => { if ($("d-paste").returnValue !== "go" || (!doc && !pasted.length)) return; if (doc) return mergeDoc(doc); const empty = c => !["shot", "line", "broll", "snd", "note", "img"].some(k => c[k]); const old = clone(p.cuts), pid = p.id; p.cuts = [...p.cuts.filter(c => !empty(c)), ...pasted.map(c => ({ ...c, part: p.parts.at(-1)?.id || "" }))]; touch("cuts"); draw(); toast(`加入 ${pasted.length} 顆 cut`, () => { if (p?.id === pid) { p.cuts = old; touch("cuts"); draw(); } }); };
+$("d-paste").onclose = () => { if ($("d-paste").returnValue !== "go" || (!doc && !pasted.length)) return; if (doc) return mergeDoc(doc); const empty = c => !["shot", "line", "broll", "snd", "note", "img"].some(k => c[k]); const old = clone(p); p.cuts = [...p.cuts.filter(c => !empty(c)), ...pasted.map(c => ({ ...c, part: p.parts.at(-1)?.id || "" }))]; touch("cuts"); draw(); toast(`加入 ${pasted.length} 顆 cut`, undoer(old)); };
 
 /* ---------- 讀檔案：Word、Excel、Google 下載的檔案 ---------- */
 const ymd = t => { let m = /(\d{4})\s*[\/\-.年]\s*(\d{1,2})\s*[\/\-.月]\s*(\d{1,2})/.exec(t); if (!m && (m = /(\d{1,2})\s*[\/\-月]\s*(\d{1,2})/.exec(t))) m = [0, new Date().getFullYear(), m[1], m[2]]; return m && m[2] <= 12 && m[3] <= 31 ? `${m[1]}-${String(m[2]).padStart(2, "0")}-${String(m[3]).padStart(2, "0")}` : ""; };
@@ -631,19 +636,20 @@ function fromBlocks(blocks) {
       if (!d.title && (b.head || (one && !k)) && !d.cuts.length && !/[：:]/.test(b.p)) { d.title = t; sec = ""; return; }
       if (b.head || wrap || k || (one && /^第.{1,3}支/.test(t))) { sec = k && k !== "title" ? k : ""; name = k ? name : t; if (k && t.length > 12) line(b.p); return; }
       return b.p.split("\n").forEach(x => x.trim() && line(x.trim())); }
-    const R = b.rows, k0 = b.name ? kindOf(b.name) : sec; let map = null, part = null, last = [], pre = [];
+    const R = b.rows, k0 = b.name ? kindOf(b.name) : sec; let map = null, tops = [], part = null, last = [], pre = [];
     const clocks = R.filter(r => { const m = CLOCK.exec(txt(r[0])); return m && parseInt(m[1]) >= 5; }).length;
     const flush = () => { if (!pre.length) return; const l = ["flow", "cast", "crew", "gear", "asks"].includes(k0) ? k0 : clocks > pre.length / 2 ? "flow" : ""; if (l) listTable(pre, l); else pre.forEach(r => { const c = r.map(txt).filter(Boolean); if (!c.length) return; if (c.length === 1) { const m = /^([^：:\n]{1,10})[：:]\s*([\s\S]+)$/.exec(c[0]); if (!(m && kv(m[1], m[2]))) { if (!d.title) d.title = c[0].split("\n")[0]; else if (c[0].length <= 30) name = c[0]; else add("memo", c[0]); } }
         else for (let i = 0; i < c.length; i += 2) if (!(c[i + 1] && kv(c[i], c[i + 1]))) add("memo", c.slice(i, i + 2).join("：")); }); pre = []; };
-    if (clocks > R.length / 2 || k0 === "flow") { pre = R; return flush(); }
+    const shots = R.some(r => { const m = isHead(r); return m && (m.filter(Boolean).length > 2 || m.includes("line")); });
+    if (!shots && (clocks > R.length / 2 || k0 === "flow")) { pre = R; return flush(); }
     R.forEach((r, n) => {
-      const m = isHead(r); if (m) { flush(); if (!map || name) part = null; map = m; last = []; return; }
+      const m = isHead(r); if (m) { flush(); if (!map || name) part = null; map = m; tops = r.map(txt); last = []; return; }
       if (!map) return pre.push(r);
       const full = r.map(txt).filter(Boolean); if (full.length === 1 && (R[n + 1] && isHead(R[n + 1]) || /^第.{1,3}支/.test(full[0]))) { name = full[0]; part = null; return; }
-      const c = {}; r.forEach((raw, i) => { const k = map[i]; if (raw === "\u0003") raw = ["scene", "who"].includes(k) ? last[i] || "" : ""; else last[i] = raw; const im = /\u0001(.*?)\u0002/.exec(raw); if (im && !c.img) c.img = im[1]; const v = txt(raw); if (!k || k === "no" || k === "img" || !v) return; if (k === "sec") c.sec = String(secs(v)); else c[k] = c[k] ? c[k] + "\n" + v : v; });
-      if (!Object.keys(c).some(k => !["sec", "scene", "who"].includes(k))) return;
+      const c = {}, extra = []; r.forEach((raw, i) => { const k = map[i]; if (raw === "\u0003") raw = ["scene", "who"].includes(k) ? last[i] || "" : ""; else last[i] = raw; const im = /\u0001(.*?)\u0002/.exec(raw); if (im && !c.img) c.img = im[1]; const v = txt(raw); if (k === "no" || k === "img" || !v) return; if (!k) { if (tops[i]) extra.push(tops[i] + "：" + v); return; } if (k === "sec") c.sec = String(secs(v)); else c[k] = c[k] ? c[k] + "\n" + v : v; });
+      if (!Object.keys(c).some(k => !["sec", "scene", "who"].includes(k))) return; if (extra.length) c.note = [c.note, ...extra].filter(Boolean).join("\n");
       if (/^(合計|總計|總長|total)/i.test(full[0]) ) return;
-      if (!part) { part = newPart({ head: nice(name) || nice(b.name) || "" }); d.parts.push(part); name = ""; }
+      if (!part) { part = newPart({ head: (nice(name) || nice(b.name) || "").replace(/^第[一二三四五六七八九十\d]{1,3}支(影片)?\s*[｜|：:、\-—]?\s*/, "") }); d.parts.push(part); name = ""; }
       d.cuts.push(newCut({ ...c, part: part.id }));
     });
     flush(); if (!b.name) sec = "";

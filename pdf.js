@@ -55,7 +55,7 @@ const ScriptPDF = (() => {
       }
       const has = k => G.idx.some(i => T(p.cuts[i][k])), pic = S.has("pic") && G.idx.some(i => o.pics[p.cuts[i].id]), sc = S.has("tags") && has("scene"), br = S.has("note") && has("broll"), nt = S.has("note") && has("note"), sn = S.has("note") && has("snd"), side = br || nt || sn, cam = S.has("cam") && (has("size") || has("move")), pw = wide ? 84 : 60;
       const W = [wide ? 22 : 20, wide ? 44 : 40], H = ["Cut", "時間"];
-      if (pic) W.push(pw), H.push("參考圖"); if (sc) W.push(wide ? 61 : 46), H.push("場景"); if (cam && wide) W.push(44, 44), H.push("景別", "運鏡"); else if (cam) W.push(48), H.push("景別、運鏡");
+      if (pic) W.push(pw), H.push("參考圖"); if (sc) W.push(wide ? 61 : 46), H.push("場景"); const cs = [["size", "景別"], ["move", "運鏡"]].filter(x => cam && has(x[0])); if (wide) cs.forEach(x => (W.push(44), H.push(x[1]))); else if (cam) W.push(48), H.push(cs.map(x => x[1]).join("、"));
       W.push("*", "*"); H.push("畫面", "台詞、字幕");
       if (side) W.push(wide ? 104 : 72), H.push([sn && "收音", br && "B-roll", nt && "備註"].filter(Boolean).join("、"));
       let t = 0;
@@ -65,7 +65,7 @@ const ScriptPDF = (() => {
         const r = [{ text: num(i), font: "Num", fontSize: 14, lineHeight: 1, margin: [0, -1.5, 0, 0] }, { text: s ? `${+a.toFixed(1)}–${+t.toFixed(1)} 秒` : "", fontSize: 8.5, color: SUB, characterSpacing: 0, margin: [0, 1.5, 0, 0] }];
         if (pic) { const im = o.pics[c.id]; r.push(im ? { image: im.data, fit: [pw, wide ? 130 : 105], margin: [0, 2, 0, 0] } : ""); }
         if (sc) r.push({ text: T(c.scene), fontSize: 9, margin: [0, 1, 0, 0] });
-        if (cam && wide) r.push(...[c.size, c.move].map(x => ({ text: T(x), fontSize: 9, characterSpacing: 0, margin: [0, 1, 0, 0] }))); else if (cam) r.push({ text: [T(c.size), T(c.move)].filter(Boolean).join("\n"), fontSize: 9, margin: [0, 1, 0, 0] });
+        if (cam && wide) r.push(...cs.map(x => c[x[0]]).map(x => ({ text: T(x), fontSize: 9, characterSpacing: 0, margin: [0, 1, 0, 0] }))); else if (cam) r.push({ text: [T(c.size), T(c.move)].filter(Boolean).join("\n"), fontSize: 9, margin: [0, 1, 0, 0] });
         const tag = S.has("tags") ? [c.who, c.prop].map(x => T(x).replace(/\n/g, "、")).filter(Boolean).join("　") : "";
         r.push({ stack: [T(c.shot), ...(tag ? [small(tag, [0, 3, 0, 0])] : [])] }, { text: T(c.line), bold: true });
         if (side) { const a = [["收音", c.snd], ["B-roll", c.broll], ["備註", c.note]].filter(x => T(x[1])); r.push({ stack: a.length ? a.map(([l, x], n) => ({ text: [{ text: l + "　", fontSize: 8, color: SUB }, T(x)], fontSize: 9, margin: [0, n ? 3 : 1, 0, 0] })) : [""] }); }
