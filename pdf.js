@@ -11,7 +11,7 @@ const ScriptPDF = (() => {
   };
   const load = say => ready ||= (async () => {
     const got = [0, 0, 0], tick = i => n => { got[i] = n; say(`準備字型 ${Math.min(99, Math.round((got[0] + got[1] + got[2]) / 98648))}%`); };
-    const [r, b, l] = await Promise.all([b64("fonts/regular.ttf", tick(0)), b64("fonts/bold.ttf", tick(1)), b64("fonts/light.ttf", tick(2)), new Promise((ok, no) => { const s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.10/pdfmake.min.js"; s.onload = ok; s.onerror = no; document.head.append(s); })]);
+    const [r, b, l] = await Promise.all([b64("fonts/regular.ttf?v=6", tick(0)), b64("fonts/bold.ttf?v=6", tick(1)), b64("fonts/light.ttf?v=6", tick(2)), new Promise((ok, no) => { const s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.10/pdfmake.min.js"; s.onload = ok; s.onerror = no; document.head.append(s); })]);
     pdfMake.vfs = { "r.ttf": r, "b.ttf": b, "l.ttf": l };
     pdfMake.fonts = { TC: { normal: "r.ttf", bold: "b.ttf", italics: "r.ttf", bolditalics: "b.ttf" }, Num: { normal: "l.ttf", bold: "l.ttf" } };
   })().catch(e => { ready = null; throw e; });
@@ -29,10 +29,10 @@ const ScriptPDF = (() => {
   function build(p, o) {
     const S = o.sec, g = o.gather, wide = o.dir === "landscape", M = wide ? 54 : 44, A = wide ? 84 : 62, out = [], nos = a => a.map(i => g.L[i]).join("、"), multi = p.parts.length > 1;
     const total = p.cuts.reduce((s, c) => s + o.secOf(c), 0), est = p.cuts.some(c => !(parseFloat(c.sec) > 0));
-    const part = (title, body, n = 1) => out.push({ unbreakable: n <= 20, columnGap: 0, margin: [0, 0, 0, 22], columns: [{ width: A + GAP, text: title, bold: true, fontSize: 11, characterSpacing: .8 }, { width: "*", stack: [body] }] });
+    const part = (title, body, n = 1) => out.push({ unbreakable: n <= 20, columnGap: 0, margin: [0, 0, 0, 22], columns: [{ width: A + GAP, text: title, bold: true, fontSize: 11, characterSpacing: 0 }, { width: "*", stack: [body] }] });
     const facts = (a, n = 3, W = Array(n).fill("*")) => { a = a.filter(x => T(x[1])); const rows = []; for (let i = 0; i < a.length; i += n) rows.push([...a.slice(i, i + n), ...Array(n).fill(["", ""])].slice(0, n).map(([k, v]) => k ? { stack: [small(k), { text: T(v), fontSize: 10 }] } : "")); return rows.length ? grid(W, rows, 9) : null; };
 
-    out.push({ text: T(p.title) || "未命名腳本", bold: true, fontSize: 24, lineHeight: 1.3, characterSpacing: 1.6, margin: [0, 0, 0, 30] });
+    out.push({ text: T(p.title) || "未命名腳本", bold: true, fontSize: 24, lineHeight: 1.3, characterSpacing: 0, margin: [0, 0, 0, 30] });
     if (S.has("info")) {
       const f = facts([["客戶", p.client], ["類型", p.kind], ["平台", p.platform], ["比例", p.ratio], ["片長", total && !p.parts.length ? (est ? "約 " : "") + Math.round(total) + " 秒" : ""], ["交片日", wd(p.due)], ["版本", p.ver]], wide ? 6 : 3);
       if (f) part("基本資訊", f);
@@ -51,7 +51,7 @@ const ScriptPDF = (() => {
       const q = G.part; if (!G.idx.length) return;
       if (q) {
         const f = facts([["主角", q.who], ["長度", q.len], ["賣點", q.point], ["封面大字", q.cover], ["文案第一行", q.copy], ["置頂留言", q.pin]], 3, wide ? [240, 182, "*"] : undefined);
-        out.push({ ...(out.length > 1 ? { pageBreak: "before" } : {}), margin: [0, 0, 0, 4], columnGap: 0, columns: [{ width: A + GAP, text: o.nth(gi), bold: true, fontSize: 11, characterSpacing: .8, margin: [0, 5, 0, 0] }, { width: "*", stack: [{ text: T(q.head) || T(q.name), bold: true, fontSize: 16, characterSpacing: .9, margin: [0, 0, 0, 7] }, ...(f ? [f] : [])] }] });
+        out.push({ ...(out.length > 1 ? { pageBreak: "before" } : {}), margin: [0, 0, 0, 4], columnGap: 0, columns: [{ width: A + GAP, text: o.nth(gi), bold: true, fontSize: 11, characterSpacing: 0, margin: [0, 5, 0, 0] }, { width: "*", stack: [{ text: T(q.head) || T(q.name), bold: true, fontSize: 16, characterSpacing: 0, margin: [0, 0, 0, 7] }, ...(f ? [f] : [])] }] });
       }
       const has = k => G.idx.some(i => T(p.cuts[i][k])), pic = S.has("pic") && G.idx.some(i => o.pics[p.cuts[i].id]), sc = S.has("tags") && has("scene"), br = S.has("note") && has("broll"), nt = S.has("note") && has("note"), sn = S.has("note") && has("snd"), side = br || nt || sn, cam = S.has("cam") && (has("size") || has("move")), pw = wide ? 84 : 60;
       const W = [wide ? 22 : 20, wide ? 44 : 40], H = ["Cut", "時間"];
@@ -84,7 +84,7 @@ const ScriptPDF = (() => {
     if (S.has("memo") && T(p.memo)) part("備忘", { text: T(p.memo) }, T(p.memo).split("\n").length);
     return {
       pageSize: "A4", pageOrientation: o.dir, pageMargins: [M, wide ? 48 : M, M - GAP, 44], content: out, info: { title: T(p.title) || "腳本" },
-      defaultStyle: { font: "TC", fontSize: 10.5, lineHeight: 1.4, characterSpacing: .35, color: INK },
+      defaultStyle: { font: "TC", fontSize: 10.5, lineHeight: 1.4, characterSpacing: 0, color: INK },
       footer: (n, all) => ({ columns: [{ text: T(o.foot) }, { text: `${n} / ${all}`, alignment: "right" }], fontSize: 8, color: SUB, margin: [M, 14, M, 0] })
     };
   }
