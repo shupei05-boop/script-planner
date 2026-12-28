@@ -23,7 +23,7 @@ async function docx(z) {
       case "del": case "Fallback": case "pPr": case "rPr": case "instrText": break; case "p": go(c); s += "\n"; break; default: go(c); } }; go(n); return s; };
   const blocks = [];
   const table = t => { const rows = []; all(t, "tr").filter(r => { let q = r.parentNode; while (q !== t && q.localName !== "tbl") q = q.parentNode; return q === t; }).forEach(r => { const row = [], cells = []; const pick = n => [...n.children].forEach(c => c.localName === "tc" ? cells.push(c) : /^(sdt|sdtContent|ins)$/.test(c.localName) && pick(c)); pick(r);
-      cells.forEach(c => { const pr = kids(c, "tcPr")[0], vm = kids(pr, "vMerge")[0], span = +att(kids(pr, "gridSpan")[0], "val") || 1; row.push(vm && att(vm, "val") !== "restart" ? "\u0003" : text(c).replace(/[ \t\u00a0]+/g, " ").replace(/\s*\n\s*/g, "\n").trim()); for (let i = 1; i < span; i++) row.push(""); }); rows.push(row); });
+      cells.forEach(c => { const pr = kids(c, "tcPr")[0], vm = kids(pr, "vMerge")[0], span = +att(kids(pr, "gridSpan")[0], "val") || 1; row.push(vm && att(vm, "val") !== "restart" ? "\u0003" : text(c).replace(/[ \t\u00a0]+/g, " ").replace(/ *\n */g, "\n").replace(/\n{3,}/g, "\n\n").trim()); for (let i = 1; i < span; i++) row.push(""); }); rows.push(row); });
     blocks.push({ rows }); };
   const walk = n => { for (const c of n.children) if (c.localName === "tbl") table(c); else if (c.localName === "p") { const s = text(c).replace(/\u0001.*?\u0002/g, "").replace(/\u00a0/g, " ").trim(); if (s) blocks.push({ p: s, head: heads.has(att(kids(kids(c, "pPr")[0], "pStyle")[0], "val")) }); } else if (/^(sdt|sdtContent|ins|customXml)$/.test(c.localName)) walk(c); };
   walk(all(d, "body")[0]); return blocks;

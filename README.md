@@ -1,6 +1,6 @@
 # 腳本統整台
 
-給影片拍攝用的腳本和前期統整工具。寫企劃、寫分鏡，自動整理場景、道具和 B-roll，一鍵輸出 PDF。
+給影片拍攝用的腳本和前期統整工具。寫企劃、寫分鏡，自動整理場景、道具和 B-roll，一鍵輸出 PDF、Word 或 PPT。
 
 - 打開使用：https://shupei05-boop.github.io/script-planner/
 - 使用說明：https://shupei05-boop.github.io/script-planner/#help
@@ -46,6 +46,7 @@ python3 -m http.server 8000
 | `sync.js`、`backend/Code.gs` | 共同編輯的網頁端和後台 |
 | `read.js` | 讀 Word、Excel、CSV |
 | `pdf.js` | PDF 排版 |
+| `office.js`、`vendor/` | 輸出 Word 和 PPT（docx、PptxGenJS，MIT 授權） |
 | `tour.js`、`images/` | 使用說明的步驟動畫 |
 | `fonts/` | PDF 用的中文字型 |
 

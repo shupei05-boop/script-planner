@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>腳本統整台</title>
-<meta name="description" content="影片拍攝用的腳本和前期統整工具：寫企劃、寫分鏡、自動整理拍攝清單，一鍵輸出 PDF。">
+<meta name="description" content="影片拍攝用的腳本和前期統整工具：寫企劃、寫分鏡、自動整理拍攝清單，一鍵輸出 PDF、Word 或 PPT。">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500&display=swap">
 <style>
@@ -66,7 +66,7 @@ label.f{display:grid;align-content:start;font-size:13px;color:var(--sub)}label.f
     <div class="tabs" role="tablist"><button role="tab" id="t-plan" aria-selected="false">企劃</button><button role="tab" id="t-write" aria-selected="true">撰寫</button><button role="tab" id="t-read" aria-selected="false">閱讀</button><button role="tab" id="t-sum" aria-selected="false">統整</button></div>
     <span class="sub" id="stat" role="status"></span>
     <button class="bare push" id="more">更多</button>
-    <div class="pdf"><button class="bare" id="pdfset">PDF 內容</button><button class="main" id="pdf">輸出 PDF</button></div>
+    <div class="pdf"><button class="bare" id="pdfset">輸出內容</button><button class="bare" id="docx" aria-label="輸出 Word">Word</button><button class="bare" id="pptx" aria-label="輸出 PPT">PPT</button><button class="main" id="pdf">輸出 PDF</button></div>
   </div></div>
 
   <div class="wrap" id="hd"><input id="title" data-k="title" placeholder="片名" aria-label="片名"></div>
@@ -204,8 +204,8 @@ dl{margin:0;display:grid;grid-template-columns:9em minmax(0,1fr);gap:12px 24px}d
   <div class="bar"><div class="wrap row"><button class="bare" id="helpback" style="padding-left:0">返回</button></div></div>
   <main>
 <h1>使用說明</h1>
-<p class="lead">一支片從企劃、分鏡到拍攝當天的清單，都寫在同一個地方，最後一鍵輸出 PDF。每一段都有步驟動畫，捲到就會播放，也可以按「下一步」慢慢看。畫面中的內容是虛構範例。</p>
-<nav><button type="button" data-h="h-start">開始</button><button type="button" data-h="h-plan">企劃</button><button type="button" data-h="h-write">撰寫</button><button type="button" data-h="h-paste">放進現有腳本</button><button type="button" data-h="h-read">閱讀</button><button type="button" data-h="h-sum">統整</button><button type="button" data-h="h-pdf">輸出 PDF</button><button type="button" data-h="h-backup">備份</button><button type="button" data-h="h-share" data-only="local">共同編輯</button><button type="button" data-h="h-faq">常見問題</button></nav>
+<p class="lead">一支片從企劃、分鏡到拍攝當天的清單，都寫在同一個地方，最後一鍵輸出 PDF、Word 或 PPT。每一段都有步驟動畫，捲到就會播放，也可以按「下一步」慢慢看。畫面中的內容是虛構範例。</p>
+<nav><button type="button" data-h="h-start">開始</button><button type="button" data-h="h-plan">企劃</button><button type="button" data-h="h-write">撰寫</button><button type="button" data-h="h-paste">放進現有腳本</button><button type="button" data-h="h-read">閱讀</button><button type="button" data-h="h-sum">統整</button><button type="button" data-h="h-pdf">輸出</button><button type="button" data-h="h-backup">備份</button><button type="button" data-h="h-share" data-only="local">共同編輯</button><button type="button" data-h="h-faq">常見問題</button></nav>
 
 <section id="h-start"><h2>開始</h2><div><div class="t">
 <ol><li>在首頁按「寫第一支」<span data-only="local">，不用註冊或登入</span>。想先看成品，按「先看範例」。</li><li>打上片名，再依序填「企劃」和「撰寫」。</li><li>到「統整」補上拍攝日、流程和聯絡人。</li><li>按右上角「輸出 PDF」。</li></ol>
@@ -257,9 +257,10 @@ dl{margin:0;display:grid;grid-template-columns:9em minmax(0,1fr);gap:12px 24px}d
 <p><b>自己填：</b>通告、流程、器材、聯絡人、待確認、備忘。在流程或器材按 Enter，會直接加下一列。器材可以帶入上一支的清單。</p></div>
 <div class="tour" data-tour="sum"></div></div></section>
 
-<section id="h-pdf"><h2>輸出 PDF</h2><div><div class="t">
-<p>按「輸出 PDF」就會下載。第一次要準備字型，會多等幾秒。</p>
-<p>旁邊的「PDF 內容」可以選要印哪些、直式或橫式，也能改頁尾署名，選過會記住。</p>
+<section id="h-pdf"><h2>輸出</h2><div><div class="t">
+<p>右上角有三種格式，內容都一樣，按下去就會下載：</p>
+<dl><dt>PDF</dt><dd>給人看，版面固定。第一次要準備字型，會多等幾秒。</dd><dt>Word</dt><dd>要改文字、和客戶來回修改時用。改完把檔案拖回首頁，會變成一支新腳本。</dd><dt>PPT</dt><dd>要提案、簡報時用。有參考圖的影片一頁放三顆，沒有的排成表格。</dd></dl>
+<p>旁邊的「輸出內容」可以選要放哪些、直式或橫式，也能改頁尾署名，選過會記住。</p>
 <dl><dt>給客戶</dt><dd>企劃、演員、分鏡和參考圖。不含通告、聯絡人、器材、待確認和備忘。</dd><dt>給劇組</dt><dd>全部。</dd></dl>
 <p>給客戶之前，先看一次「品牌要求」和「交付」裡有沒有不想公開的內容，有的話取消勾選。</p></div>
 <div class="tour" data-tour="pdf"></div></div></section>
@@ -292,12 +293,12 @@ dialog form{display:grid;gap:24px}.opts{display:grid;grid-template-columns:1fr 1
 .sy{display:grid;gap:20px}.sy[hidden]{display:none}.sy ol{margin:0;padding-left:1.4em;display:grid;gap:16px}.sy .row{margin:8px 0 0}.sy input{width:100%;margin:10px 0 0;background:var(--soft);border-radius:4px;padding:0 14px;min-height:48px}#sy-msg:empty{display:none}
 </style>
 <dialog id="d-pdf"><form method="dialog">
-  <h2>PDF 內容</h2>
+  <h2>輸出內容</h2>
   <div class="row"><button type="button" data-pre="client">給客戶</button><button type="button" data-pre="crew">給劇組</button></div>
   <div class="opts" id="opts"></div>
-  <div class="two"><label class="f">紙張<select id="o-dir"><option value="landscape">A4 橫式</option><option value="portrait">A4 直式</option></select></label><label class="f">頁尾署名<input id="o-foot" placeholder="不放"></label></div>
+  <div class="two"><label class="f">PDF、Word 紙張<select id="o-dir"><option value="landscape">A4 橫式</option><option value="portrait">A4 直式</option></select></label><label class="f">頁尾署名<input id="o-foot" placeholder="不放"></label></div>
   <p class="sub">會記住這次的選擇。</p>
-  <div class="row"><button class="bare" value="" style="padding-left:0">關閉</button><button class="main push" value="go">輸出 PDF</button></div>
+  <div class="row"><button class="bare" value="" style="padding-left:0">關閉</button><span class="push" style="display:flex;gap:10px"><button value="docx">Word</button><button value="pptx">PPT</button><button class="main" value="pdf">輸出 PDF</button></span></div>
 </form></dialog>
 <dialog id="d-paste"><form method="dialog">
   <h2>貼上現有腳本</h2>
@@ -325,11 +326,12 @@ dialog form{display:grid;gap:24px}.opts{display:grid;grid-template-columns:1fr 1
 <div id="toast" role="status" hidden><span></span><button hidden>復原</button></div>
 <input type="file" id="file" accept="image/*" hidden>
 <datalist id="plats"><option>Instagram Reels<option>YouTube<option>YouTube Shorts<option>TikTok<option>Facebook<option>廣告投放</datalist><datalist id="scenes"></datalist><datalist id="casts"></datalist><datalist id="types"><option>形象影片<option>產品介紹<option>開箱<option>劇情<option>訪談<option>教學<option>Vlog<option>店家介紹<option>活動紀錄<option>廣告</datalist>
-<script src="pdf.js?v=7"></script>
+<script src="office.js?v=9"></script>
+<script src="pdf.js?v=8"></script>
 <script src="backend/code.js?v=2"></script>
-<script src="sync.js?v=7"></script>
-<script src="read.js?v=7"></script>
-<script src="app.js?v=7"></script>
-<script src="tour.js?v=7"></script>
+<script src="sync.js?v=8"></script>
+<script src="read.js?v=8"></script>
+<script src="app.js?v=8"></script>
+<script src="tour.js?v=8"></script>
 </body>
 </html>

@@ -582,7 +582,7 @@ function mergeDoc(d) {
   if (one) d.cuts.forEach(c => c.part = ""); else p.parts.push(...d.parts);
   p.cuts.push(...d.cuts); p.flow.push(...d.flow); p.asks.push(...d.asks); p.cast.push(...d.cast); p.crew.push(...(d.crew || [])); p.gear.push(...(d.gear || []));
   const ks = ["cuts", "parts", "flow", "asks", "cast", "crew", "gear"];
-  for (const k of ["title", "client", "kind", "platform", "ratio", "due", "place", "call", "date", "addr", "memo", "target", ...PLAN.flatMap(x => x[2].map(f => f[0]))]) if (d[k] && !p[k]) { p[k] = d[k]; ks.push(k); }
+  for (const k of ["title", "client", "kind", "platform", "ratio", "due", "place", "call", "wrapt", "park", "ver", "date", "addr", "memo", "target", ...PLAN.flatMap(x => x[2].map(f => f[0]))]) if (d[k] && !p[k]) { p[k] = d[k]; ks.push(k); }
   touch(...ks); draw(); scrollTo(0, 0);
   if (!p.cuts.length) p.cuts.push(newCut());
   if (d.parts.length || !d.cuts.length) { p.fields = KEYS.filter(k => fieldsOf(old).includes(k) || filled(p, k)); ks.push("fields"); touch("fields"); draw(); }
@@ -610,7 +610,31 @@ $("d-paste").onclose = () => { if ($("d-paste").returnValue !== "go" || (!doc &&
 /* ---------- 讀檔案：Word、Excel、Google 下載的檔案 ---------- */
 const ymd = t => { let m = /(\d{4})\s*[\/\-.年]\s*(\d{1,2})\s*[\/\-.月]\s*(\d{1,2})/.exec(t); if (!m && (m = /(\d{1,2})\s*[\/\-月]\s*(\d{1,2})/.exec(t))) m = [0, new Date().getFullYear(), m[1], m[2]]; return m && m[2] <= 12 && m[3] <= 31 ? `${m[1]}-${String(m[2]).padStart(2, "0")}-${String(m[3]).padStart(2, "0")}` : ""; };
 const infoKey = t => { t = t.replace(/[\s：:]/g, ""); const M = { title: /^(片名|影片名稱|影片標題|標題|專案名稱|案名|案件名稱|title)$/i, client: /^(客戶|品牌|客戶名稱|品牌名稱|業主|合作品牌)$/, kind: /^(影片)?類型$/, platform: /^(上線|上架|發布|發佈|投放)?平台$/, ratio: /^(影片|畫面)?(比例|尺寸)$/, target: /^(影片)?(片長|長度|秒數|目標秒數|總長|影片長度)$/, date: /^(拍攝)?日期$|^拍攝日$|^拍攝時間$/, due: /^(交片|交件|截稿)(日|日期)?$/, pub: /^(上片|上線|上架|發布|發佈)(日|日期|時間)$/, call: /^(集合|通告|到場)(時間)?$/, place: /^(拍攝)?(地點|場地)$/, addr: /^地址$/, contact: /^(客戶)?窗口$|^聯絡人$/, cast: /^(演員|人物|出演)(表)?$/ }; return Object.keys(M).find(k => M[k].test(t)) || planKey(t); };
+/* 這裡輸出的 Word，改完再放回來：標題和表頭都認得，照原本的欄位一一放回去 */
+function fromOurs(blocks) {
+  const H = blocks.filter(b => b.head).map(b => b.p), known = /^(基本資訊|企劃內容|風格|品牌要求|交付|演員|通告|流程|聯絡人|場景整理|演出|B-roll 清單|道具服裝|器材|待確認|備忘|分鏡|第.{1,3}支(｜.*)?)$/s;
+  if (!blocks[0]?.head || known.test(H[0]) || H.slice(1).filter(h => known.test(h)).length < Math.max(1, (H.length - 1) * .6)) return null;
+  const shot = blocks.filter(b => b.rows && b.rows[0].length > 3 && /畫面|台詞|旁白|字幕/.test(b.rows[0].join())), mine = b => ["Cut", "時間", "畫面"].every(x => b.rows[0].some(c => c.trim() === x)) && b.rows[0].some(c => c.trim() === "台詞、字幕");
+  if (shot.length ? !shot.every(mine) : !/^(基本資訊|企劃內容)$/.test(H[1])) return null;
+  const d = { title: H[0], parts: [], cuts: [], flow: [], asks: [], cast: [], crew: [], gear: [], memo: "" }, txt = s => String(s || "").replace(/\u0001.*?\u0002|\u0003/g, "").trim(), memo = t => { if (t) d.memo = d.memo ? d.memo + "\n" + t : t; };
+  const KV = { 客戶: "client", 影片類型: "kind", 平台: "platform", 比例: "ratio", 交片日: "due", 版本: "ver", 拍攝日: "date", 集合: "call", 預計收工: "wrapt", 地點: "place", 地址: "addr", "停車、進場": "park" }, dates = ["due", "date"]; PLAN.forEach(x => x[2].forEach(a => { KV[a[1]] = a[0]; if (a[3] === "date") dates.push(a[0]); }));
+  const PL = Object.fromEntries(PF.map(([k, n]) => [n, k])), LIST = { 演員: ["cast", { 角色: "role", 姓名: "name", 造型: "look", 說明: "desc" }], 流程: ["flow", { 時間: "time", 內容: "what" }], 聯絡人: ["crew", { 職務: "role", 姓名: "name", 電話: "phone", 時間: "time" }] }, CUT = { 場景: "scene", 景別: "size", 運鏡: "move", 畫面: "shot", "台詞、字幕": "line" }, LB = { 收音: "snd", "B-roll": "broll", 備註: "note", 人物: "who", 道具: "prop" };
+  const putCell = (c, k, v, one) => { let at = k; v.split("\n").forEach(l => { const m = /^(收音|B-roll|備註|人物|道具)[：:]\s*(.*)$/.exec(l); if (m) { at = LB[m[1]]; l = m[2]; } else if (!at) at = one || "note"; if (l) c[at] = c[at] ? c[at] + "\n" + l : l; }); };
+  let sec = "", part = null; const mk = () => { if (part && !d.parts.includes(part)) d.parts.push(part); };
+  blocks.slice(1).forEach(b => {
+    if (b.head) { sec = b.p; part = null; const m = /^第.{1,3}支(?:｜([\s\S]*))?$/.exec(sec); if (m) { part = newPart({ head: m[1] || "" }); mk(); } return; }
+    if (/^(場景整理|演出|B-roll 清單|道具服裝)$/.test(sec)) return; /* 這幾項會自動整理 */
+    if (b.p) { if (sec === "待確認") d.asks.push({ id: uid(), ok: /^☑/.test(b.p), t: b.p.replace(/^[☐☑]\s*/, "") }); else if (sec === "器材") d.gear.push({ id: uid(), ok: /^☑/.test(b.p), t: b.p.replace(/^[☐☑]\s*/, "") }); else memo(b.p); return; }
+    const R = b.rows, h = R[0].map(txt);
+    if (h.includes("Cut") && (h.includes("畫面") || h.includes("台詞、字幕"))) { R.slice(1).forEach(r => { const c = {}; if (part) c.part = part.id; r.forEach((raw, i) => { const im = /\u0001(.*?)\u0002/.exec(raw), v = txt(raw), k = h[i]; if (im) c.img ||= im[1]; if (!v || k === "Cut" || k === "參考圖") return; if (k === "時間") c.sec = String(secs(v)); else if (CUT[k]) putCell(c, CUT[k], v); else { const n = k.split("、"); if (n.every(x => LB[x])) putCell(c, "", v, LB[n[0]]); else putCell(c, "note", k ? k + "：" + v : v); } }); if (Object.keys(c).some(k => !["part", "sec"].includes(k))) d.cuts.push(newCut(c)); }); return; }
+    if (LIST[sec]) { const [k, M] = LIST[sec], has = h.some(x => M[x]); R.slice(has ? 1 : 0).forEach(r => { const o = { id: uid() }; r.forEach((c, i) => { const f = has ? M[h[i]] : Object.values(M)[i]; if (f && txt(c)) o[f] = txt(c); }); if (Object.keys(o).length > 1) d[k].push(o); }); return; }
+    if (sec === "待確認" || sec === "器材") return R.forEach(r => { const c = r.map(txt), ok = c[0] === "☑", t = c.filter(x => x && !/^[☐☑]$/.test(x)).join(" ").replace(/^[☐☑]\s*/, ""); if (t) d[sec === "器材" ? "gear" : "asks"].push({ id: uid(), ok, t }); });
+    R.forEach(r => { const k = txt(r[0]), v = r.slice(1).map(txt).filter(Boolean).join("\n"); if (!v) return memo(k); if (part && PL[k]) return part[PL[k]] = v; if (k === "片長") return; const f = KV[k]; if (!f) return memo(k + "：" + v); d[f] = dates.includes(f) ? ymd(v) : ["call", "wrapt"].includes(f) ? (/(\d{1,2}):(\d{2})/.exec(v) || [""])[0].padStart(5, "0") : v; if (!d[f]) memo(k + "：" + v); });
+  });
+  return d;
+}
 function fromBlocks(blocks) {
+  blocks = blocks.map(b => b.rows ? { ...b, rows: b.rows.map(r => r.map(c => c.replace(/\n{2,}/g, "\n"))) } : b);
   const d = { title: "", parts: [], cuts: [], flow: [], asks: [], cast: [], crew: [], gear: [], brief: "", memo: "" }, txt = s => String(s || "").replace(/\u0001.*?\u0002|\u0003/g, "").trim(), add = (k, v) => { if (v) d[k] = d[k] ? d[k] + "\n" + v : v; };
   const strip = x => x.replace(/^(?:\d+[.、)]|[・•·●\-*])\s*/, ""), bare = x => x.replace(/^[【\[（(]|[】\]）)：:]$/g, "").replace(/^(?:[一二三四五六七八九十]+|\d+)[、.．]\s*/, "").trim();
   const kv = (k, v, f = infoKey(k)) => { v = txt(v); if (!f || !v) return false;
@@ -659,7 +683,7 @@ function fromBlocks(blocks) {
 async function readFile(f) {
   const r = await DeskRead(f); let d = null, n = 0;
   if (r.text !== undefined) { d = fromDoc(r.text); if (!d) { const R = r.csv ? csv(r.text) : r.text.includes("\t") ? tsv(r.text) : null; d = R ? fromBlocks([{ rows: R.filter(x => x.some(c => c.trim())), name: "" }]) : null; } if (!d?.cuts.length && !r.csv) return { text: r.text }; }
-  else { const flat = r.blocks.every(b => b.p) && r.blocks.map(b => b.p).join("\n"); d = flat && fromDoc(flat) || fromBlocks(r.blocks); if (flat && !d.cuts.length && !d.parts.length) return { text: flat, d }; }
+  else { const flat = r.blocks.every(b => b.p) && r.blocks.map(b => b.p).join("\n"); d = fromOurs(r.blocks) || flat && fromDoc(flat) || fromBlocks(r.blocks); if (flat && !d.cuts.length && !d.parts.length) return { text: flat, d }; }
   for (const c of d.cuts) if (c.img) try { c.img = (await shrink(await r.img(c.img), 1400)).toDataURL("image/jpeg", .85); n++; } catch { c.img = ""; }
   d.pics = n; if (!d.title) d.title = f.name.replace(/\.[^.]+$/, ""); return { d };
 }
@@ -705,7 +729,7 @@ $("d-more").onclose = async () => {
 };
 $("d-del").onclose = () => { if ($("d-del").returnValue !== "go") return; const id = p.id; dirty = {}; clearTimeout(timer); all = all.filter(x => x.id !== id); p = null; open(null); if (db) write(() => db.doc("projects/" + id).delete()); else localSave(); };
 
-/* ---------- PDF ---------- */
+/* ---------- 輸出 PDF、Word、PPT ---------- */
 const SEC = { info: "基本資訊", plan: "企劃內容", cast: "演員", style: "風格", brand: "品牌要求", deliver: "交付", script: "分鏡", cam: "景別、運鏡", pic: "參考圖", note: "收音、B-roll、備註", tags: "場景、人物、道具", call: "通告", flow: "流程", scene: "場景整理", broll: "B-roll 清單", prop: "道具服裝", who: "演出", gear: "器材", crew: "聯絡人", asks: "待確認", memo: "備忘" };
 const CLIENT = ["info", "plan", "cast", "style", "brand", "deliver", "script", "cam", "pic"];
 let opt = { sec: Object.keys(SEC), dir: "landscape", foot: "霂影像 MOVE Film Production", ...(LS.get("scriptdesk-pdf") || {}) };
@@ -716,20 +740,24 @@ const readOpt = () => { opt = { sec: Object.keys(SEC).filter(k => $("o-" + k).ch
 $("pdfset").onclick = () => { putOpt(); $("d-pdf").returnValue = ""; $("d-pdf").showModal(); };
 $("d-pdf").addEventListener("change", readOpt); $("d-pdf").addEventListener("input", readOpt);
 $("d-pdf").onclick = e => { const b = e.target.closest("[data-pre]"); if (b) { opt.sec = b.dataset.pre === "client" ? CLIENT : Object.keys(SEC); putOpt(); readOpt(); } };
-$("d-pdf").onclose = () => $("d-pdf").returnValue === "go" && makePDF();
-$("pdf").onclick = () => makePDF();
-async function makePDF() {
-  if (!opt.sec.length) return toast("PDF 內容一項都沒選");
-  const b = $("pdf"), x = clone(p); if (!fieldsOf(x).includes("cast")) x.cast = []; b.disabled = true; flush();
+$("d-pdf").onclose = () => { const v = $("d-pdf").returnValue; if (v) output(v); };
+const OUT = { pdf: "PDF", docx: "Word", pptx: "PPT" }, outs = Object.keys(OUT);
+outs.forEach(k => $(k).onclick = () => output(k));
+async function output(kind) {
+  if (!opt.sec.length) return toast("輸出內容一項都沒選");
+  const b = $(kind), was = b.textContent, N = OUT[kind], lock = v => outs.forEach(k => $(k).disabled = v); if (b.disabled) return; lock(true);
+  const x = clone(p); if (!fieldsOf(x).includes("cast")) x.cast = []; flush();
   try {
     const pics = {}; let miss = 0;
     if (opt.sec.includes("script") && opt.sec.includes("pic")) await Promise.all(x.cuts.filter(c => c.img).map(async c => { const r = await picData(c.img); if (r) pics[c.id] = r; else miss++; }));
-    const blob = await ScriptPDF.make(x, { ...opt, sec: new Set(opt.sec), pics, PLAN: planOf(x), gather: gather(x), groups: groups(x), nth, secOf, split }, m => b.textContent = m);
-    const d = new Date(), name = `${(x.title || "腳本").replace(/[\\/:*?"<>|#%&]+/g, " ").trim()}${x.ver ? "_" + x.ver.replace(/[^\w.\u3400-\u9fff-]/g, "") : ""}_${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}.pdf`;
+    const o = { ...opt, sec: new Set(opt.sec), pics, PLAN: planOf(x), gather: gather(x), groups: groups(x), nth, secOf, split };
+    if (kind !== "pdf") b.textContent = "製作中…";
+    const blob = kind === "pdf" ? await ScriptPDF.make(x, o, m => b.textContent = m) : await ScriptOffice[kind](x, o);
+    const d = new Date(), name = `${(x.title || "腳本").replace(/[\\/:*?"<>|#%&]+/g, " ").trim()}${x.ver ? "_" + x.ver.replace(/[^\w.\u3400-\u9fff-]/g, "") : ""}_${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}.${kind}`;
     await saveFile(name, blob);
-    toast(miss ? `PDF 好了，但有 ${miss} 張參考圖讀不到` : "PDF 輸出好了");
-  } catch (e) { console.error(e); toast(e?.code === "declined" ? "已取消下載" : e?.code === "rate_limited" ? "剛剛的下載還沒確認完，等一下再按" : "PDF 沒有輸出成功，請重新整理再試一次"); }
-  b.disabled = false; b.textContent = "輸出 PDF";
+    toast(miss ? `${N} 好了，但有 ${miss} 張參考圖讀不到` : `${N} 輸出好了`);
+  } catch (e) { console.error(e); toast(e?.code === "declined" ? "已取消下載" : e?.code === "rate_limited" ? "剛剛的下載還沒確認完，等一下再按" : `${N} 沒有輸出成功，請重新整理再試一次`); }
+  lock(false); b.textContent = was;
 }
 
 /* ---------- 提示 ---------- */
