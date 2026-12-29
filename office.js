@@ -13,7 +13,7 @@ const ScriptOffice = (() => {
     const total = p.cuts.reduce((s, c) => s + o.secOf(c), 0), est = p.cuts.some(c => !(parseFloat(c.sec) > 0));
     if (S.has("info")) kv("基本資訊", [["客戶", p.client], ["影片類型", p.kind], ["平台", p.platform], ["比例", p.ratio], ["片長", total && !p.parts.length ? (est ? "約 " : "") + Math.round(total) + " 秒" : ""], ["交片日", wd(p.due)], ["版本", p.ver]]);
     o.PLAN.forEach(([k, t, f]) => { if (S.has(k)) kv(k === "plan" ? "企劃內容" : t, f.map(([a, n]) => [n, wd(p[a]) || p[a]])); if (k === "plan" && S.has("cast")) tb("演員", [18, 18, 28, 36], ["角色", "姓名", "造型", "說明"], p.cast.map(x => [x.role, x.name, x.look, x.desc])); });
-    if (S.has("call")) kv("通告", [["拍攝日", wd(p.date)], ["集合", p.call], ["預計收工", p.wrapt], ["地點", p.place], ["地址", p.addr], ["停車、進場", p.park]]);
+    if (S.has("call")) kv("通告", [["拍攝日", wd(p.date)], ["集合", p.call], ["預計收工", p.wrapt], ["地點", p.place], ["地址", p.addr], ["停車、進場", p.park], ["天氣", p.wx], ["日出、日落", p.sun]]);
     if (S.has("flow")) tb("流程", [20, 80], ["時間", "內容"], p.flow.map(x => [x.time, x.what]));
     if (S.has("crew")) tb("聯絡人", [25, 25, 32, 18], ["職務", "姓名", "電話", "時間"], p.crew.map(x => [x.role, x.name, x.phone, x.time]));
     if (S.has("script") && p.cuts.length) o.groups.forEach((G, gi) => {

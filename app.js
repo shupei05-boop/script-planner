@@ -210,12 +210,13 @@ const goalOf = t => Math.max(0, ...(String(t || "").match(/\d+(?:\.\d+)?/g) || [
 /* ---------- 首頁 ---------- */
 function drawHome() {
   const q = $("find").value.trim().toLowerCase();
-  const rows = [...all].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).filter(x => !q || ((x.title || "") + (x.client || "")).toLowerCase().includes(q));
+  const rows = [...all].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).filter(x => !q || ((x.title || "") + (x.client || "")).toLowerCase().includes(q)), over = x => daysTo(x.date) < 0 && daysTo(x.date) !== null, soon = x => { const n = daysTo(x.date); return n === 0 ? "今天拍" : n === 1 ? "明天拍" : n > 1 && n <= 14 ? `${n} 天後拍` : ""; };
   $("load").hidden = ready; $("empty").hidden = !ready || !!all.length; $("find").hidden = all.length < 5;
   $("new").hidden = $("fromfile").hidden = !all.length;
   $("tools").hidden = !ready;
-  $("list").innerHTML = rows.map(x => { const t = x.cuts.reduce((s, c) => s + secOf(c), 0);
-    return `<li><a href="#" data-open="${esc(x.id)}"><b>${esc(x.title || "未命名腳本")}</b><span>${esc(x.client || "")}</span><span>${x.date ? esc(x.date.replace(/-/g, "/")) : "日期未定"}</span><span>${x.parts.length > 1 ? x.parts.length + " 支，" : ""}${x.cuts.length} 顆${t ? "，約 " + mmss(t) : ""}</span></a></li>`; }).join("");
+  const item = x => { const t = x.cuts.reduce((s, c) => s + secOf(c), 0);
+    return `<li${over(x) ? ' class="done"' : ""}><a href="#" data-open="${esc(x.id)}"><b>${esc(x.title || "未命名腳本")}</b><span>${esc(x.client || "")}</span><span>${x.date ? esc(x.date.replace(/-/g, "/")) + (soon(x) ? `<b class="soon">${soon(x)}</b>` : "") : "日期未定"}</span><span>${x.parts.length > 1 ? x.parts.length + " 支，" : ""}${x.cuts.length} 顆${t ? "，約 " + mmss(t) : ""}</span></a></li>`; }, now = rows.filter(x => !over(x)), fin = rows.filter(over).sort((a, b) => b.date.localeCompare(a.date));
+  $("list").innerHTML = now.map(item).join("") + (fin.length ? `<li class="hd"><h2>拍完了</h2></li>` + fin.map(item).join("") : "");
 }
 $("list").onclick = e => { const a = e.target.closest("[data-open]"); if (a) { e.preventDefault(); open(a.dataset.open); } };
 $("find").oninput = drawHome;
@@ -497,25 +498,139 @@ function drawSum() {
   $("s-prop").innerHTML = g.prop.map(([k, a]) => ck("p:" + k, k, "cut " + cuts(a))).join("") || none("在腳本的「道具、服裝」欄位填，重複的會合併。");
   $("s-who").innerHTML = g.who.map(([k, a]) => `<div class="ck w"><span>${esc(k)}</span><span class="sub">${p.parts.length > 1 ? "" : "cut "}${esc(g.whole(k, a))}</span></div>`).join("") || none("在腳本的「人物」欄位填，會列出每個人要拍哪幾顆。");
   for (const k of ["crew", "flow", "gear", "asks"]) drawRows(k);
+  wxNote(); clearTimeout(wxT); wxT = setTimeout(weather, 400);
 }
 const COL = { cast: [["role", "角色"], ["name", "姓名"], ["look", "造型、服裝", "area"], ["desc", "個性、表演提醒", "area"]], crew: [["role", "職務"], ["name", "姓名"], ["phone", "電話", "tel"], ["time", "到場時間", "time"]], flow: [["time", "時間"], ["what", "做什麼", "area"]], gear: [["t", "器材名稱"]], asks: [["t", "要跟誰確認什麼", "area"]] };
 function drawRows(k) {
+  if (k === "flow") return drawFlow();
   $("s-" + k).innerHTML = p[k].map(r => `<div class="ed ${k === "asks" ? "gear" : k}" data-id="${esc(r.id)}">${k === "gear" || k === "asks" ? `<input type="checkbox" aria-label="${k === "gear" ? "已準備" : "已確認"}" data-l="${k}" data-f="ok"${r.ok ? " checked" : ""}>` : ""}${COL[k].map(([f, n, ty]) => ty === "area" ? `<textarea id="${k}-${f}-${esc(r.id)}" rows="1" data-l="${k}" data-f="${f}" placeholder="${n}" aria-label="${n}">${esc(r[f])}</textarea>` : `<input id="${k}-${f}-${esc(r.id)}" data-l="${k}" data-f="${f}" type="${ty || "text"}" placeholder="${n}" aria-label="${n}" value="${esc(r[f])}">`).join("")}<button class="bare" data-rm="${k}" aria-label="刪除這列">刪除</button></div>`).join("");
 }
-function addRow(k) { const r = { id: uid() }; p[k].push(r); touch(k); drawRows(k); $(`${k}-${COL[k][0][0]}-${r.id}`).focus(); }
+function addRow(k, after) { if (k === "flow") return insFlow("", after); const r = { id: uid() }; p[k].push(r); touch(k); drawRows(k); $(`${k}-${COL[k][0][0]}-${r.id}`).focus(); }
 $("p-plan").onclick = $("p-sum").onclick = e => {
   const g = e.target.closest("[data-go]"), a = e.target.closest("[data-add]"), r = e.target.closest("[data-rm]");
   if (g) { show("write"); focusCut(g.dataset.go); }
   if (a) addRow(a.dataset.add);
   if (r) { const k = r.dataset.rm, old = clone(p); p[k] = p[k].filter(x => x.id !== r.closest(".ed").dataset.id); touch(k); drawRows(k); toast("刪掉這列了", undoer(old)); }
 };
-for (const q of ["p-sum", "p-plan"]) $(q).addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.target.dataset.l && e.target.type !== "checkbox") { e.preventDefault(); addRow(e.target.dataset.l); } });
+for (const q of ["p-sum", "p-plan"]) $(q).addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.target.dataset.l && e.target.type !== "checkbox") { e.preventDefault(); addRow(e.target.dataset.l, e.target.closest(".ed")?.dataset.id); } });
 $("gearset").onclick = () => {
   const o = [...all].filter(x => x.id !== p.id && x.gear.length).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
   if (!o) return toast("其他腳本還沒有器材清單");
   const have = new Set(p.gear.map(x => x.t)); p.gear.push(...o.gear.filter(x => x.t && !have.has(x.t)).map(x => ({ id: uid(), t: x.t })));
   touch("gear"); drawRows("gear"); toast(`帶入「${o.title || "未命名腳本"}」的器材`);
 };
+
+/* ---------- 流程：只填分鐘，時間自己算 ----------
+   存的還是每列的 time（例如 09:00–09:30），所以輸出、匯入和舊資料都照舊；r.cuts 是這段要拍的 cut */
+const hm = m => { m = ((Math.round(m) % 1440) + 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; };
+const span = t => { const m = /(\d{1,2})[:：](\d{2})(?:\s*[–—\-~～至到]\s*(\d{1,2})[:：](\d{2}))?/.exec(t || ""); return m ? { s: +m[1] * 60 + +m[2], e: m[3] ? +m[3] * 60 + +m[4] : null } : null; };
+function flowPlan() { /* 每列目前的開始、分鐘、和下一段之間的空檔 */
+  const S = p.flow.map(r => span(r.time)); return p.flow.map((r, i) => { const a = S[i], b = S[i + 1]; if (!a) return { id: r.id, s: null, min: null, gap: 0 }; const min = a.e !== null ? (a.e - a.s + 1440) % 1440 : b && b.s > a.s ? b.s - a.s : null; return { id: r.id, s: a.s, min, gap: a.e !== null && b && b.s > a.e ? b.s - a.e : 0 }; });
+}
+const flowEnd = () => { const a = flowPlan().at(-1); return a && a.s !== null && a.min ? hm(a.s + a.min) : ""; };
+const MEAL = /^(早餐|午餐|晚餐)$/, meal = s => s < 630 ? "早餐" : s < 960 ? "午餐" : "晚餐";
+/* 照 P（flowPlan 的結果，可改過）重算整張表的時間 */
+function reflow(P, start) {
+  if (p.flow.some(r => (r.time || "").trim() && !span(r.time))) return touch("flow"); /* 有「下午」這種寫法就不動 */
+  const M = new Map(P.map(a => [a.id, a])), was = flowEnd0; let t = start ?? P.find(a => a.s !== null)?.s ?? span(p.call)?.s ?? 540;
+  p.flow.forEach(r => { const a = M.get(r.id) || { min: 30, gap: 0 }, n = a.min ?? 30; r.time = hm(t) + "–" + hm(t + n); if (MEAL.test((r.what || "").trim())) r.what = meal(t % 1440); t += n + (a.gap || 0); });
+  const end = flowEnd(); if (end && (!p.wrapt || p.wrapt === was)) { p.wrapt = end; touch("wrapt"); $("wrapt").value = end; } flowEnd0 = end; touch("flow");
+}
+let flowEnd0 = "";
+const KIND = { meal: ["用餐", 60], move: ["轉場", 60], light: ["換景、打燈", 30], still: ["拍平面", 30], voice: ["單收音", 20], rest: ["休息", 15], "": ["空白時段", 30] };
+const per = () => Math.max(1, parseInt(p.per) || 20), cutLabel = r => { const L = labels(p), a = p.cuts.map((c, i) => (r.cuts || []).includes(c.id) ? L[i] : "").filter(Boolean); return a.length ? "Cut " + a.join("、") : ""; };
+const unset = x => { if (!x.flow.some(r => r.cuts?.length)) return []; const on = new Set(x.flow.flatMap(r => r.cuts || [])), L = labels(x); return x.cuts.map((c, i) => on.has(c.id) || !(c.shot || c.line || c.img) ? "" : L[i]).filter(Boolean); };
+function insFlow(kind, after) {
+  const P = flowPlan(), i = after ? p.flow.findIndex(r => r.id === after) + 1 : p.flow.length, r = { id: uid(), what: kind === "meal" ? "午餐" : kind ? KIND[kind][0] : "" }, start = P[0]?.s ?? undefined;
+  p.flow.splice(i, 0, r); P.splice(i, 0, { id: r.id, s: null, min: KIND[kind][1], gap: 0 }); reflow(P, start); drawRows("flow"); if (!kind) $("flow-what-" + r.id)?.focus(); return r;
+}
+function moveFlow(id, to) { /* 搬到第 to 列 */
+  const P = flowPlan(), from = p.flow.findIndex(r => r.id === id); if (from < 0 || to < 0 || to >= p.flow.length || to === from) return;
+  const old = clone(p), [r] = p.flow.splice(from, 1); p.flow.splice(to, 0, r); P.forEach(a => a.gap = 0);
+  if (P.every(a => a.s !== null)) reflow(P, P[0].s); else touch("flow"); drawRows("flow"); toast("順序換好了", undoer(old));
+}
+function drawFlow() {
+  const P = flowPlan(), ins = Object.entries(KIND).map(([k, v]) => `<option value="ins:${k}">${v[0]}</option>`).join(""); flowEnd0 = flowEnd();
+  $("s-flow").innerHTML = p.flow.map((r, i) => `<div class="ed flow${r.cuts?.length || !Object.values(KIND).some(k => k[0] === r.what) && !MEAL.test(r.what || "") ? "" : " brk"}" data-id="${esc(r.id)}"><div class="grip" title="拖曳換順序" aria-hidden="true">${i + 1}</div>
+<input id="flow-time-${esc(r.id)}" data-ft placeholder="時間" aria-label="時間" value="${esc(r.time)}"><label class="fm"><input id="flow-min-${esc(r.id)}" data-min inputmode="numeric" aria-label="分鐘" value="${P[i].min ?? ""}" placeholder="–">分</label>
+<div><textarea id="flow-what-${esc(r.id)}" rows="1" data-l="flow" data-f="what" placeholder="做什麼" aria-label="做什麼">${esc(r.what)}</textarea><button class="bare fc" data-fc>${esc(cutLabel(r)) || "選 cut"}</button></div>
+<select data-fm aria-label="第 ${i + 1} 段的動作"><option value="">更多</option><optgroup label="在下面插入">${ins}</optgroup><optgroup label="這一段"><option value="up"${i ? "" : " disabled"}>上移</option><option value="down"${i < p.flow.length - 1 ? "" : " disabled"}>下移</option><option value="del">刪除</option></optgroup></select></div>`).join("");
+  $("per").value = p.per || ""; noteFlow(); grow();
+}
+function noteFlow() { const u = unset(p), e = flowEnd(), a = span(e), w = span(p.wrapt), o = a && w && a.s > w.s ? a.s - w.s : 0; $("fnote").textContent = [e && `${e} 結束${o ? `，比預計收工晚 ${o >= 60 ? Math.floor(o / 60) + " 小時" : ""}${o % 60 ? (o >= 60 ? " " : "") + (o % 60) + " 分" : ""}` : ""}`, u.length && `還沒排進流程：Cut ${u.join("、")}`].filter(Boolean).join("　"); }
+$("s-flow").addEventListener("input", e => {
+  const t = e.target; if (t.dataset.min === undefined) return; const n = parseInt(t.value), id = t.closest(".ed").dataset.id; if (!(n > 0 && n < 1440)) return;
+  const P = flowPlan(); P.find(a => a.id === id).min = n; reflow(P, P[0].s ?? undefined);
+  p.flow.forEach(r => { $("flow-time-" + r.id).value = r.time; const w = $("flow-what-" + r.id); if (w.value !== (r.what || "")) w.value = r.what || ""; }); flowPlan().forEach(a => { const m = $("flow-min-" + a.id); if (m !== t) m.value = a.min ?? ""; }); noteFlow();
+});
+$("s-flow").addEventListener("change", e => {
+  const t = e.target, ed = t.closest(".ed"); if (!ed) return; const id = ed.dataset.id, i = p.flow.findIndex(r => r.id === id);
+  if (t.dataset.ft !== undefined) { /* 改開始時間：第一段整張往後推，其他段是把上一段拉長或縮短 */
+    const v = span(t.value), P = flowPlan(); if (!v || !P.every(a => a.s !== null || a.id === id)) { p.flow[i].time = t.value.trim(); touch("flow"); return drawRows("flow"); }
+    if (v.e !== null) P[i].min = (v.e - v.s + 1440) % 1440 || P[i].min;
+    if (i) { const d = v.s - P[i - 1].s; if (d <= 0) { toast("要比上一段晚"); return drawRows("flow"); } P[i - 1].min = d; P[i - 1].gap = 0; }
+    reflow(P, i ? P[0].s : v.s); drawRows("flow");
+  } else if (t.dataset.fm !== undefined && t.value) { const v = t.value; t.value = "";
+    if (v.startsWith("ins:")) insFlow(v.slice(4), id); else if (v === "up") moveFlow(id, i - 1); else if (v === "down") moveFlow(id, i + 1);
+    else { const old = clone(p), P = flowPlan(), s = P[0].s; p.flow.splice(i, 1); P.splice(i, 1); if (P.length && P.every(a => a.s !== null)) reflow(P, s); else touch("flow"); drawRows("flow"); toast("刪掉這段了", undoer(old)); } }
+});
+/* 拖曳：滑鼠和手機都可以 */
+$("s-flow").addEventListener("pointerdown", e => {
+  const g = e.target.closest(".grip"); if (!g || e.button) return; e.preventDefault(); const row = g.closest(".ed"), rows = [...$("s-flow").children], from = rows.indexOf(row), box = rows.map(r => r.getBoundingClientRect()), y0 = e.clientY + scrollY; let to = from; document.activeElement?.blur?.();
+  if (!row.isConnected) return; g.setPointerCapture(e.pointerId); row.classList.add("drag");
+  const mv = ev => { const d = ev.clientY + scrollY - y0, mid = box[from].top + box[from].height / 2 + d; to = from; rows.forEach((r, i) => { if (i === from) return; const c = box[i].top + box[i].height / 2, up = i < from && mid < c, dn = i > from && mid > c; if (up) to = Math.min(to, i); if (dn) to = Math.max(to, i); r.style.transform = up ? `translateY(${box[from].height + 6}px)` : dn ? `translateY(${-box[from].height - 6}px)` : ""; }); row.style.transform = `translateY(${d}px)`; if (ev.clientY > innerHeight - 60) scrollBy(0, 12); else if (ev.clientY < 90) scrollBy(0, -12); };
+  const end = ev => { g.removeEventListener("pointermove", mv); g.removeEventListener("pointerup", end); g.removeEventListener("pointercancel", end); const id = row.dataset.id; drawRows("flow"); if (ev.type === "pointerup" && to !== from) moveFlow(id, to); };
+  g.addEventListener("pointermove", mv); g.addEventListener("pointerup", end); g.addEventListener("pointercancel", end);
+});
+/* 選這段要拍哪幾顆 */
+let fcFor = "";
+$("s-flow").addEventListener("click", e => { const b = e.target.closest("[data-fc]"); if (!b) return; fcFor = b.closest(".ed").dataset.id; const r = p.flow.find(x => x.id === fcFor), L = labels(p), used = new Set(p.flow.filter(x => x !== r).flatMap(x => x.cuts || []));
+  $("fclist").innerHTML = p.cuts.map((c, i) => `<label class="ck"><input type="checkbox" value="${esc(c.id)}"${(r.cuts || []).includes(c.id) ? " checked" : ""}><span>${L[i]}　${esc((c.shot || c.line || "未填").split("\n")[0].slice(0, 40))}</span><span class="sub">${esc([c.scene, used.has(c.id) && "已排在別段"].filter(Boolean).join("，"))}</span></label>`).join(""); $("d-fc").returnValue = ""; $("d-fc").showModal(); });
+$("d-fc").onclose = () => {
+  if ($("d-fc").returnValue !== "ok") return; const r = p.flow.find(x => x.id === fcFor); if (!r) return; const ids = [...$("fclist").querySelectorAll(":checked")].map(x => x.value), P = flowPlan(), a = P.find(x => x.id === fcFor), n0 = (r.cuts || []).length;
+  r.cuts = ids; if (!(r.what || "").trim() && ids.length) r.what = [...new Set(p.cuts.filter(c => ids.includes(c.id)).map(c => (c.scene || "").trim()).filter(Boolean))].join("、") || "拍攝";
+  if (ids.length && (a.min === null || a.min === n0 * per() || (!n0 && a.min === 30))) { a.min = ids.length * per(); if (P.every(x => x.s !== null)) reflow(P, P[0].s); } touch("flow"); drawRows("flow");
+};
+$("flowall").onclick = () => { /* 沒排的 cut 依場景排進來 */
+  const on = new Set(p.flow.flatMap(r => r.cuts || [])), g = gather(p).scene.map(([s, a]) => [s, a.map(i => p.cuts[i]).filter(c => !on.has(c.id) && (c.shot || c.line || c.img))]).filter(x => x[1].length); if (!g.length) return toast(p.flow.some(r => r.cuts?.length) ? "cut 都排進流程了" : "腳本還沒有 cut");
+  const old = clone(p), P = flowPlan(), s = P[0]?.s ?? undefined; g.forEach(([n, a]) => { const r = { id: uid(), what: n === "未填場景" ? "拍攝" : n, cuts: a.map(c => c.id) }; p.flow.push(r); P.push({ id: r.id, s: null, min: a.length * per(), gap: 0 }); }); reflow(P, s); drawRows("flow"); toast(`排好 ${g.length} 段，可以拖曳換順序`, undoer(old));
+};
+$("per").onchange = () => { const was = per(), P = flowPlan(); p.per = $("per").value.replace(/\D/g, ""); touch("per"); let ch = false; p.flow.forEach((r, i) => { const n = (r.cuts || []).length; if (n && P[i].min === n * was) { P[i].min = n * per(); ch = true; } }); if (ch && P.every(a => a.s !== null)) { reflow(P, P[0].s); drawRows("flow"); } };
+document.querySelector(".fins").onclick = e => { const b = e.target.closest("[data-ins]"); if (b) insFlow(b.dataset.ins); };
+/* 改集合時間：流程如果從集合開始，就一起往後推 */
+let call0 = ""; $("call").addEventListener("focus", () => call0 = p?.call || ""); $("call").addEventListener("change", () => { const a = span(p.call), b = span(call0), P = flowPlan(); if (a && b && P.length && P[0].s === b.s && P.every(x => x.s !== null)) { reflow(P, a.s); drawRows("flow"); toast("流程跟著集合時間調整了"); } call0 = p.call || ""; });
+
+/* ---------- 天氣、日出日落 ----------
+   地址只在這裡對照到鄉鎮市區，送出去的只有那一區的座標。預報：MET Norway（CC BY 4.0） */
+const townOf = x => { const t = [x.addr, x.place].filter(Boolean).join(" ").replace(/臺/g, "台"); if (!t || !window.TOWN) return null; for (const [c, T] of Object.entries(TOWN)) if (t.includes(c) || t.includes(c.slice(0, 2)) && !/^(新竹|嘉義)/.test(c)) { const k = Object.keys(T).filter(n => t.includes(n)).sort((a, b) => b.length - a.length)[0]; if (k) return { name: c + k, at: T[k] }; if (t.includes(c)) { const v = Object.values(T); return { name: c, at: [0, 1].map(i => +(v.reduce((s, q) => s + q[i], 0) / v.length).toFixed(3)) }; } }
+  const hit = []; for (const [c, T] of Object.entries(TOWN)) for (const n in T) if (n.length > 2 && t.includes(n)) hit.push({ name: c + n, at: T[n] }); return hit.length === 1 ? hit[0] : null; };
+const daysTo = d => { const m = /^(\d+)-(\d+)-(\d+)$/.exec(d || ""); if (!m) return null; const n = new Date(); return Math.round((new Date(+m[1], m[2] - 1, +m[3]) - new Date(n.getFullYear(), n.getMonth(), n.getDate())) / 864e5); };
+function sunOf(x) { /* 台灣時間的日出日落 */
+  const w = townOf(x), m = /^(\d+)-(\d+)-(\d+)$/.exec(x.date || ""); if (!w || !m) return ""; const [lat, lng] = w.at, r = Math.PI / 180, J = Date.UTC(+m[1], m[2] - 1, +m[3], 4) / 864e5 + 2440587.5, n = Math.round(J - 2451545 + .0008 + lng / 360), s = n - lng / 360, M = (357.5291 + .98560028 * s) % 360, C = 1.9148 * Math.sin(M * r) + .02 * Math.sin(2 * M * r) + .0003 * Math.sin(3 * M * r), l = (M + C + 282.9372) % 360, tr = 2451545 + s + .0053 * Math.sin(M * r) - .0069 * Math.sin(2 * l * r), d = Math.asin(Math.sin(l * r) * Math.sin(23.44 * r)), h = Math.acos((Math.sin(-.833 * r) - Math.sin(lat * r) * Math.sin(d)) / (Math.cos(lat * r) * Math.cos(d))) / r, f = j => hm(((j - 2440587.5) * 1440 + 480) % 1440);
+  return `日出 ${f(tr - h / 360)}　日落 ${f(tr + h / 360)}`; }
+function wxText(J, x) {
+  const s = span(x.call)?.s ?? 480, e0 = span(x.wrapt)?.s ?? 1080, e = e0 > s ? e0 : 1440, day = Date.parse(x.date + "T00:00:00+08:00"), T = [], sky = {}, rain = []; let mm = 0, thunder = false, till = 0;
+  for (const q of J.properties.timeseries) { const t = (Date.parse(q.time) - day) / 6e4, a = q.data.next_1_hours, b = q.data.next_6_hours, len = a ? 60 : 360, k = a || b; if (t >= s - 30 && t <= e + 30) T.push(q.data.instant.details.air_temperature);
+    if (!k || t + len <= s || t >= e || t < till) continue; till = t + len; const c = k.summary.symbol_code.replace(/_(day|night|polartwilight)$/, ""), n = k.details?.precipitation_amount || 0; mm += n; if (/thunder/.test(c)) thunder = true; if (n >= .1) rain.push([t, len]); const w = /clearsky/.test(c) ? "晴" : /^fair/.test(c) ? "晴時多雲" : /partlycloudy|showers/.test(c) ? "多雲" : /fog/.test(c) ? "有霧" : "陰"; sky[w] = (sky[w] || 0) + len; }
+  if (!T.length || !Object.keys(sky).length) return ""; const lo = Math.round(Math.min(...T)), hi = Math.round(Math.max(...T)), w = Object.entries(sky).sort((a, b) => b[1] - a[1])[0][0];
+  return [w, lo === hi ? `${lo}°C` : `${lo}–${hi}°C`, mm >= .2 ? `${rain[0]?.[1] === 60 && rain[0][0] > s ? hm(rain[0][0]) + " 起" : ""}可能下雨，約 ${mm < 1 ? "1 mm 以下" : Math.round(mm) + " mm"}` : "預報沒有雨", thunder && "可能打雷"].filter(Boolean).join("，"); }
+const wxAuto = () => !p.wx || p.wx === p.wxauto; let wxT = 0, wxBusy = null;
+async function weather(force) {
+  if (window.claude || !p) return; const x = p, n = daysTo(x.date), w = townOf(x), key = [x.date, w?.name, x.call, x.wrapt].join("|"); if (!wxAuto()) return;
+  const put = (a, k) => { if (p !== x) return; x.wx = x.wxauto = a; x.wxkey = k; x.wxat = a ? Date.now() : 0; touch("wx", "wxauto", "wxkey", "wxat"); if (document.activeElement !== $("wx")) $("wx").value = a; wxNote(); };
+  if (n === null || n < 0 || n > 9 || !w) { if (x.wx && x.wxkey !== key && !(n < 0)) put("", key); return; }
+  if (x.wx && x.wxkey === key && Date.now() - (x.wxat || 0) < (force ? 3.6e6 : 1.08e7)) return;
+  if (wxBusy) return wxBusy; return wxBusy = (async () => { try { const r = await fetch(`https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${w.at[0]}&lon=${w.at[1]}`, { signal: AbortSignal.timeout(6000) }); if (!r.ok) throw 0; const t = wxText(await r.json(), x); if (wxAuto()) put(t, key); wxErr = false; } catch (e) { wxErr = true; console.warn("weather", e); wxNote(); } wxBusy = null; })();
+}
+let wxErr = false;
+function wxNote() {
+  if (!p) return; const n = daysTo(p.date), w = townOf(p), d = new Date(p.wxat || 0); $("sun").textContent = sunOf(p);
+  $("wxnote").textContent = window.claude ? "天氣要自己填，自動帶入只有網站版有。" : !p.date || n < 0 ? "" : !w ? "地址寫到縣市和區，例如「臺北市大安區」，會自動帶入天氣。" : !wxAuto() ? "天氣是自己填的，清空就會改回自動帶入。" : n > 9 ? "拍攝日前 9 天內會自動帶入預報。" : p.wx ? `${w.name}，${d.getMonth() + 1}/${d.getDate()} ${hm(d.getHours() * 60 + d.getMinutes())} 的預報，來自 ` : wxErr ? "暫時讀不到預報，等一下會再試。" : "";
+  $("wxby").hidden = !(p.wx && wxAuto() && w && n >= 0 && n <= 9 && !window.claude);
+}
+for (const k of ["date", "addr", "place", "call", "wrapt", "wx"]) $(k).addEventListener("change", () => { wxNote(); clearTimeout(wxT); wxT = setTimeout(weather, 400); });
+/* 輸出時才加上去的內容：流程裡的 cut 編號、日出日落、預報來源 */
+function forOut(x) { x.flow = x.flow.map(r => { const n = p.flow.find(q => q.id === r.id), c = n ? cutLabel(n) : ""; return { ...r, what: [r.what, c].filter(Boolean).join("\n") }; }); x.sun = sunOf(x); if (x.wx && x.wx === x.wxauto) { const d = new Date(x.wxat); x.wx += `（MET Norway ${d.getMonth() + 1}/${d.getDate()} 預報）`; } return x; }
 
 /* ---------- 貼上現有腳本 ---------- */
 const role = h => { h = h.toLowerCase().replace(/\s/g, ""); if (!h || h.length > 14) return "";
@@ -582,7 +697,7 @@ function mergeDoc(d) {
   if (one) d.cuts.forEach(c => c.part = ""); else p.parts.push(...d.parts);
   p.cuts.push(...d.cuts); p.flow.push(...d.flow); p.asks.push(...d.asks); p.cast.push(...d.cast); p.crew.push(...(d.crew || [])); p.gear.push(...(d.gear || []));
   const ks = ["cuts", "parts", "flow", "asks", "cast", "crew", "gear"];
-  for (const k of ["title", "client", "kind", "platform", "ratio", "due", "place", "call", "wrapt", "park", "ver", "date", "addr", "memo", "target", ...PLAN.flatMap(x => x[2].map(f => f[0]))]) if (d[k] && !p[k]) { p[k] = d[k]; ks.push(k); }
+  for (const k of ["title", "client", "kind", "platform", "ratio", "due", "place", "call", "wrapt", "park", "wx", "ver", "date", "addr", "memo", "target", ...PLAN.flatMap(x => x[2].map(f => f[0]))]) if (d[k] && !p[k]) { p[k] = d[k]; ks.push(k); }
   touch(...ks); draw(); scrollTo(0, 0);
   if (!p.cuts.length) p.cuts.push(newCut());
   if (d.parts.length || !d.cuts.length) { p.fields = KEYS.filter(k => fieldsOf(old).includes(k) || filled(p, k)); ks.push("fields"); touch("fields"); draw(); }
@@ -617,7 +732,7 @@ function fromOurs(blocks) {
   const shot = blocks.filter(b => b.rows && b.rows[0].length > 3 && /畫面|台詞|旁白|字幕/.test(b.rows[0].join())), mine = b => ["Cut", "時間", "畫面"].every(x => b.rows[0].some(c => c.trim() === x)) && b.rows[0].some(c => c.trim() === "台詞、字幕");
   if (shot.length ? !shot.every(mine) : !/^(基本資訊|企劃內容)$/.test(H[1])) return null;
   const d = { title: H[0], parts: [], cuts: [], flow: [], asks: [], cast: [], crew: [], gear: [], memo: "" }, txt = s => String(s || "").replace(/\u0001.*?\u0002|\u0003/g, "").trim(), memo = t => { if (t) d.memo = d.memo ? d.memo + "\n" + t : t; };
-  const KV = { 客戶: "client", 影片類型: "kind", 平台: "platform", 比例: "ratio", 交片日: "due", 版本: "ver", 拍攝日: "date", 集合: "call", 預計收工: "wrapt", 地點: "place", 地址: "addr", "停車、進場": "park" }, dates = ["due", "date"]; PLAN.forEach(x => x[2].forEach(a => { KV[a[1]] = a[0]; if (a[3] === "date") dates.push(a[0]); }));
+  const KV = { 客戶: "client", 影片類型: "kind", 平台: "platform", 比例: "ratio", 交片日: "due", 版本: "ver", 拍攝日: "date", 集合: "call", 預計收工: "wrapt", 地點: "place", 地址: "addr", "停車、進場": "park", 天氣: "wx" }, dates = ["due", "date"]; PLAN.forEach(x => x[2].forEach(a => { KV[a[1]] = a[0]; if (a[3] === "date") dates.push(a[0]); }));
   const PL = Object.fromEntries(PF.map(([k, n]) => [n, k])), LIST = { 演員: ["cast", { 角色: "role", 姓名: "name", 造型: "look", 說明: "desc" }], 流程: ["flow", { 時間: "time", 內容: "what" }], 聯絡人: ["crew", { 職務: "role", 姓名: "name", 電話: "phone", 時間: "time" }] }, CUT = { 場景: "scene", 景別: "size", 運鏡: "move", 畫面: "shot", "台詞、字幕": "line" }, LB = { 收音: "snd", "B-roll": "broll", 備註: "note", 人物: "who", 道具: "prop" };
   const putCell = (c, k, v, one) => { let at = k; v.split("\n").forEach(l => { const m = /^(收音|B-roll|備註|人物|道具)[：:]\s*(.*)$/.exec(l); if (m) { at = LB[m[1]]; l = m[2]; } else if (!at) at = one || "note"; if (l) c[at] = c[at] ? c[at] + "\n" + l : l; }); };
   let sec = "", part = null; const mk = () => { if (part && !d.parts.includes(part)) d.parts.push(part); };
@@ -629,8 +744,10 @@ function fromOurs(blocks) {
     if (h.includes("Cut") && (h.includes("畫面") || h.includes("台詞、字幕"))) { R.slice(1).forEach(r => { const c = {}; if (part) c.part = part.id; r.forEach((raw, i) => { const im = /\u0001(.*?)\u0002/.exec(raw), v = txt(raw), k = h[i]; if (im) c.img ||= im[1]; if (!v || k === "Cut" || k === "參考圖") return; if (k === "時間") c.sec = String(secs(v)); else if (CUT[k]) putCell(c, CUT[k], v); else { const n = k.split("、"); if (n.every(x => LB[x])) putCell(c, "", v, LB[n[0]]); else putCell(c, "note", k ? k + "：" + v : v); } }); if (Object.keys(c).some(k => !["part", "sec"].includes(k))) d.cuts.push(newCut(c)); }); return; }
     if (LIST[sec]) { const [k, M] = LIST[sec], has = h.some(x => M[x]); R.slice(has ? 1 : 0).forEach(r => { const o = { id: uid() }; r.forEach((c, i) => { const f = has ? M[h[i]] : Object.values(M)[i]; if (f && txt(c)) o[f] = txt(c); }); if (Object.keys(o).length > 1) d[k].push(o); }); return; }
     if (sec === "待確認" || sec === "器材") return R.forEach(r => { const c = r.map(txt), ok = c[0] === "☑", t = c.filter(x => x && !/^[☐☑]$/.test(x)).join(" ").replace(/^[☐☑]\s*/, ""); if (t) d[sec === "器材" ? "gear" : "asks"].push({ id: uid(), ok, t }); });
-    R.forEach(r => { const k = txt(r[0]), v = r.slice(1).map(txt).filter(Boolean).join("\n"); if (!v) return memo(k); if (part && PL[k]) return part[PL[k]] = v; if (k === "片長") return; const f = KV[k]; if (!f) return memo(k + "：" + v); d[f] = dates.includes(f) ? ymd(v) : ["call", "wrapt"].includes(f) ? (/(\d{1,2}):(\d{2})/.exec(v) || [""])[0].padStart(5, "0") : v; if (!d[f]) memo(k + "：" + v); });
+    R.forEach(r => { const k = txt(r[0]), v = r.slice(1).map(txt).filter(Boolean).join("\n"); if (!v) return memo(k); if (part && PL[k]) return part[PL[k]] = v; if (k === "片長" || k === "日出、日落" || (k === "天氣" && /（MET Norway/.test(v))) return; const f = KV[k]; if (!f) return memo(k + "：" + v); d[f] = dates.includes(f) ? ymd(v) : ["call", "wrapt"].includes(f) ? (/(\d{1,2}):(\d{2})/.exec(v) || [""])[0].padStart(5, "0") : v; if (!d[f]) memo(k + "：" + v); });
   });
+  /* 流程裡的「Cut 1、3」接回新的 cut */
+  const L = labels(d); d.flow.forEach(r => { const m = /(?:^|\n)Cut ([\d\-、]+)$/.exec(r.what || ""); if (!m) return; const ids = m[1].split("、").map(n => d.cuts[L.indexOf(n)]?.id).filter(Boolean); if (ids.length) { r.cuts = ids; r.what = r.what.slice(0, m.index); } });
   return d;
 }
 function fromBlocks(blocks) {
@@ -743,10 +860,13 @@ $("d-pdf").onclick = e => { const b = e.target.closest("[data-pre]"); if (b) { o
 $("d-pdf").onclose = () => { const v = $("d-pdf").returnValue; if (v) output(v); };
 const OUT = { pdf: "PDF", docx: "Word", pptx: "PPT" }, outs = Object.keys(OUT);
 outs.forEach(k => $(k).onclick = () => output(k));
-async function output(kind) {
+let missFor = ""; $("d-miss").onclose = () => { const v = $("d-miss").returnValue; if (v === "go") output(missFor, true); else if (v === "back") { show("sum"); $("s-flow").closest("section").scrollIntoView({ block: "center" }); } };
+async function output(kind, sure) {
   if (!opt.sec.length) return toast("輸出內容一項都沒選");
+  const u = opt.sec.includes("flow") ? unset(p) : []; if (u.length && !sure) { missFor = kind; $("misst").textContent = "Cut " + u.join("、"); $("d-miss").returnValue = ""; return $("d-miss").showModal(); }
   const b = $(kind), was = b.textContent, N = OUT[kind], lock = v => outs.forEach(k => $(k).disabled = v); if (b.disabled) return; lock(true);
-  const x = clone(p); if (!fieldsOf(x).includes("cast")) x.cast = []; flush();
+  if (opt.sec.includes("call")) await weather(true);
+  const x = forOut(clone(p)); if (!fieldsOf(x).includes("cast")) x.cast = []; flush();
   try {
     const pics = {}; let miss = 0;
     if (opt.sec.includes("script") && opt.sec.includes("pic")) await Promise.all(x.cuts.filter(c => c.img).map(async c => { const r = await picData(c.img); if (r) pics[c.id] = r; else miss++; }));

@@ -46,6 +46,7 @@ python3 -m http.server 8000
 | `sync.js`、`backend/Code.gs` | 共同編輯的網頁端和後台 |
 | `read.js` | 讀 Word、Excel、CSV |
 | `pdf.js` | PDF 排版 |
+| `town.js` | 各鄉鎮市區座標，由 taiwan-atlas（MIT，內政部界線資料）算出 |
 | `office.js`、`vendor/` | 輸出 Word 和 PPT（docx、PptxGenJS，MIT 授權） |
 | `tour.js`、`images/` | 使用說明的步驟動畫 |
 | `fonts/` | PDF 用的中文字型 |
@@ -54,3 +55,7 @@ python3 -m http.server 8000
 
 - `fonts/` 由 [Noto Sans TC](https://github.com/google/fonts/tree/main/ofl/notosanstc) 裁切並改名，採用 SIL Open Font License 1.1，見 `fonts/OFL.txt`
 - [pdfmake](https://github.com/bpampuch/pdfmake)（MIT），從 cdnjs 載入
+
+## 天氣預報
+
+來自 [MET Norway](https://api.met.no/)（CC BY 4.0）。只會送出鄉鎮市區的座標，不會送出地址。

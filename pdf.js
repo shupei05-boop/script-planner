@@ -42,7 +42,7 @@ const ScriptPDF = (() => {
       if (S.has(k)) { const r = f.map(([a, n]) => [n, wd(p[a]) || T(p[a])]).filter(x => x[1]); if (r.length) part(t, grid([wide ? 86 : 70, "*"], r.map(([n, v]) => [{ text: n, color: SUB, fontSize: 9.5 }, v]), 7), r.reduce((s, x) => s + x[1].split("\n").length + Math.floor(x[1].length / (wide ? 48 : 30)), 0)); }
       if (k === "plan" && S.has("cast")) { const r = p.cast.filter(x => T(x.role) || T(x.name)); if (r.length) { const K = ["name", "look", "desc"].filter(a => r.some(x => T(x[a]))); part("演員", grid([wide ? 86 : 70, ...K.map(a => a === "name" ? (wide ? 90 : 60) : "*")], r.map(x => [{ text: T(x.role), color: SUB, fontSize: 9.5 }, ...K.map(a => T(x[a]))]), 7), r.length); } }
     });
-    if (S.has("call")) { const f = facts([["拍攝日", wd(p.date)], ["集合", p.call], ["預計收工", p.wrapt], ["地點", p.place], ["地址", p.addr], ["停車、進場", p.park]]); if (f) part("通告", f); }
+    if (S.has("call")) { const f = facts([["拍攝日", wd(p.date)], ["集合", p.call], ["預計收工", p.wrapt], ["地點", p.place], ["地址", p.addr], ["停車、進場", p.park], ["天氣", p.wx], ["日出、日落", p.sun]]); if (f) part("通告", f); }
     if (S.has("flow")) { const r = p.flow.filter(x => T(x.what) || x.time); if (r.length) part("流程", grid([r.some(x => T(x.time).length > 6) ? 76 : 50, "*"], r.map(x => [T(x.time), T(x.what)])), T(r.map(x => x.what).join("\n")).split("\n").length); }
     if (S.has("crew")) { const r = p.crew.filter(x => T(x.role) || T(x.name)); if (r.length) part("聯絡人", grid(["*", "*", "*", 50], r.map(x => [{ text: T(x.role), color: SUB }, T(x.name), T(x.phone), T(x.time)])), r.length); }
 
